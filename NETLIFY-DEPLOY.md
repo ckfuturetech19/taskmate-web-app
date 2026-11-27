@@ -31,14 +31,14 @@ After your site is created, you need to add environment variables:
 
 | Variable Name | Description | Example Value |
 |--------------|-------------|---------------|
-| `VITE_FIREBASE_API_KEY` | Firebase Web API Key | `AIzaSyBU1on-3Dn33IsUfdoHYi3kluC63FIA2bs` |
-| `VITE_FIREBASE_AUTH_DOMAIN` | Firebase Auth Domain | `taskmate-e7cc9.firebaseapp.com` |
-| `VITE_FIREBASE_PROJECT_ID` | Firebase Project ID | `taskmate-e7cc9` |
-| `VITE_FIREBASE_STORAGE_BUCKET` | Firebase Storage Bucket | `taskmate-e7cc9.firebasestorage.app` |
-| `VITE_FIREBASE_MESSAGING_SENDER_ID` | Firebase Messaging Sender ID | `425325230785` |
-| `VITE_FIREBASE_APP_ID` | Firebase App ID | `1:425325230785:web:5471398c240d7d8d46b240` |
-| `VITE_FIREBASE_MEASUREMENT_ID` | Firebase Analytics Measurement ID | `G-0921EG4E7W` |
-| `VITE_FIREBASE_VAPID_KEY` | Firebase VAPID Key for Web Push | `BHrlSHy_rMLo1MTfY5AT7LITdy95mPQlyV7mMy85MKUNWQ_cr2eSxRUgJE1RCkSoKG1MPDKVLaWqQnoOn0OOk28` |
+| `VITE_FIREBASE_API_KEY` | Firebase Web API Key | `<your-firebase-api-key>` |
+| `VITE_FIREBASE_AUTH_DOMAIN` | Firebase Auth Domain | `<your-project-id>.firebaseapp.com` |
+| `VITE_FIREBASE_PROJECT_ID` | Firebase Project ID | `<your-project-id>` |
+| `VITE_FIREBASE_STORAGE_BUCKET` | Firebase Storage Bucket | `<your-project-id>.firebasestorage.app` |
+| `VITE_FIREBASE_MESSAGING_SENDER_ID` | Firebase Messaging Sender ID | `<your-messaging-sender-id>` |
+| `VITE_FIREBASE_APP_ID` | Firebase App ID | `<your-firebase-app-id>` |
+| `VITE_FIREBASE_MEASUREMENT_ID` | Firebase Analytics Measurement ID | `<your-measurement-id>` |
+| `VITE_FIREBASE_VAPID_KEY` | Firebase VAPID Key for Web Push | `<your-firebase-vapid-key>` |
 
 ### Setting Variable Scopes
 

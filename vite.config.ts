@@ -1,38 +1,49 @@
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv, ViteDevServer } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import path from "path";
 import { componentTagger } from "lovable-tagger";
-import { readFileSync, writeFileSync } from "fs";
+import { mkdirSync, writeFileSync } from "fs";
 
-// Plugin to inject environment variables into firebase-config.js for service worker
-const injectFirebaseConfig = () => {
+const buildFirebaseConfigScript = (mode: string) => {
+  const env = { ...loadEnv(mode, process.cwd(), "VITE_"), ...process.env };
+  const config = {
+    apiKey: env.VITE_FIREBASE_API_KEY || "",
+    authDomain: env.VITE_FIREBASE_AUTH_DOMAIN || "",
+    projectId: env.VITE_FIREBASE_PROJECT_ID || "",
+    storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET || "",
+    messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID || "",
+    appId: env.VITE_FIREBASE_APP_ID || "",
+    measurementId: env.VITE_FIREBASE_MEASUREMENT_ID || "",
+  };
+
+  return `// Firebase configuration for service worker (generated from VITE_FIREBASE_* env vars)
+const firebaseConfig = ${JSON.stringify(config, null, 2)};
+`;
+};
+
+// Plugin to serve and emit firebase-config.js dynamically from environment variables
+const generateFirebaseConfig = (mode: string) => {
   return {
-    name: "inject-firebase-config",
-    buildStart() {
-      // Read the template
-      const configPath = path.resolve(__dirname, "public/firebase-config.js");
-      let configContent = readFileSync(configPath, "utf-8");
-
-      // Replace with environment variables if available
-      const env = process.env;
-      const replacements: Record<string, string> = {
-        apiKey: env.VITE_FIREBASE_API_KEY || "AIzaSyBU1on-3Dn33IsUfdoHYi3kluC63FIA2bs",
-        authDomain: env.VITE_FIREBASE_AUTH_DOMAIN || "taskmate-e7cc9.firebaseapp.com",
-        projectId: env.VITE_FIREBASE_PROJECT_ID || "taskmate-e7cc9",
-        storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET || "taskmate-e7cc9.firebasestorage.app",
-        messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID || "425325230785",
-        appId: env.VITE_FIREBASE_APP_ID || "1:425325230785:web:68180d6b8fb60e4646b240",
-        measurementId: env.VITE_FIREBASE_MEASUREMENT_ID || "G-7FJP1FSEML",
-      };
-
-      // Replace values in the config file
-      Object.entries(replacements).forEach(([key, value]) => {
-        const regex = new RegExp(`"${key}":\\s*"[^"]*"`, "g");
-        configContent = configContent.replace(regex, `"${key}": "${value}"`);
+    name: "generate-firebase-config",
+    configureServer(server: ViteDevServer) {
+      server.middlewares.use((req, res, next) => {
+        const urlPath = req.url?.split("?")[0];
+        if (urlPath === "/firebase-config.js") {
+          res.setHeader("Content-Type", "application/javascript; charset=utf-8");
+          res.end(buildFirebaseConfigScript(mode));
+          return;
+        }
+        next();
       });
-
-      // Write back the updated config
-      writeFileSync(configPath, configContent, "utf-8");
+    },
+    closeBundle() {
+      const distDir = path.resolve(__dirname, "dist");
+      mkdirSync(distDir, { recursive: true });
+      writeFileSync(
+        path.join(distDir, "firebase-config.js"),
+        buildFirebaseConfigScript(mode),
+        "utf-8"
+      );
     },
   };
 };
@@ -44,7 +55,7 @@ export default defineConfig(({ mode }) => ({
     port: 8080,
   },
   plugins: [
-    injectFirebaseConfig(),
+    generateFirebaseConfig(mode),
     react(),
     mode === "development" && componentTagger(),
   ].filter(Boolean),

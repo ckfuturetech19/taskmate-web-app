@@ -1,5 +1,6 @@
-import api from '@/services/apiService';
-import { socketService } from '@/services/socketService';
+// [LEGACY API / SOCKET - COMMENTED OUT FOR FIREBASE MIGRATION]
+// import api from '@/services/apiService';
+// import { socketService } from '@/services/socketService';
 
 export interface DailyStats {
   date: string;
@@ -38,34 +39,39 @@ export interface UserAnalytics {
 }
 
 class AnalyticsService {
-  private currentStats: UserAnalytics | null = null;
+  // private currentStats: UserAnalytics | null = null;
 
   async getAnalytics(): Promise<UserAnalytics | null> {
-    try {
-      const response = await api.get('/analytics');
-      this.currentStats = response.data;
-      return response.data;
-    } catch (error) {
-      console.error('Error fetching analytics:', error);
-      return null;
-    }
+    // [LEGACY API - COMMENTED OUT FOR FIREBASE MIGRATION]
+    // try {
+    //   const response = await api.get('/analytics');
+    //   this.currentStats = response.data;
+    //   return response.data;
+    // } catch (error) {
+    //   console.error('Error fetching analytics:', error);
+    //   return null;
+    // }
+    return null;
   }
 
-  async updateAnalytics(stats: Partial<UserAnalytics>): Promise<void> {
-    try {
-      await api.put('/analytics', stats);
-    } catch (error) {
-      console.error('Error updating analytics:', error);
-    }
+  async updateAnalytics(_stats: Partial<UserAnalytics>): Promise<void> {
+    // [LEGACY API - COMMENTED OUT FOR FIREBASE MIGRATION]
+    // try {
+    //   await api.put('/analytics', stats);
+    // } catch (error) {
+    //   console.error('Error updating analytics:', error);
+    // }
   }
 
-  subscribeToAnalytics(userId: string, callback: (stats: UserAnalytics) => void): () => void {
-    socketService.joinUserRoom(userId);
-    socketService.on('stats-updated', callback);
-
-    return () => {
-      socketService.off('stats-updated', callback);
-    };
+  subscribeToAnalytics(_userId: string, _callback: (stats: UserAnalytics) => void): () => void {
+    // [LEGACY SOCKET - COMMENTED OUT FOR FIREBASE MIGRATION]
+    // socketService.joinUserRoom(userId);
+    // socketService.on('stats-updated', callback);
+    //
+    // return () => {
+    //   socketService.off('stats-updated', callback);
+    // };
+    return () => {};
   }
 
   // Helper methods for date formatting
@@ -89,4 +95,3 @@ class AnalyticsService {
 }
 
 export const analyticsService = new AnalyticsService();
-

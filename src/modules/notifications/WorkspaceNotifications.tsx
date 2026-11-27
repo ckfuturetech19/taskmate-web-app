@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import api from '@/services/apiService';
+// [LEGACY API - COMMENTED OUT FOR FIREBASE MIGRATION]
+// import api from '@/services/apiService';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -32,15 +33,16 @@ interface Notification {
 export const WorkspaceNotifications: React.FC = () => {
   const queryClient = useQueryClient();
 
-  // Fetch notifications from correct endpoint
+  // Fetch notifications (legacy REST API commented out during Firebase migration)
   const { data, isLoading, refetch, isFetching } = useQuery({
     queryKey: ['notifications'],
     queryFn: async () => {
-      const response = await api.get('/notifications/', { params: { limit: 50 } });
-      // Backend returns { notifications: [...], pagination: {...} }
-      return response.data.notifications as Notification[];
+      // [LEGACY API - COMMENTED OUT FOR FIREBASE MIGRATION]
+      // const response = await api.get('/notifications/', { params: { limit: 50 } });
+      // return response.data.notifications as Notification[];
+      return [] as Notification[];
     },
-    refetchInterval: 30_000, // auto-refresh every 30s
+    // refetchInterval: 30_000, // auto-refresh every 30s
   });
 
   const notifications = data ?? [];
@@ -48,25 +50,41 @@ export const WorkspaceNotifications: React.FC = () => {
 
   // Mark single notification as read
   const markRead = useMutation({
-    mutationFn: (id: string) => api.put(`/notifications/${id}/read`),
+    mutationFn: async (_id: string) => {
+      // [LEGACY API - COMMENTED OUT FOR FIREBASE MIGRATION]
+      // return api.put(`/notifications/${_id}/read`);
+      return null;
+    },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['notifications'] }),
   });
 
   // Mark all as read
   const markAllRead = useMutation({
-    mutationFn: () => api.put('/notifications/read-all'),
+    mutationFn: async () => {
+      // [LEGACY API - COMMENTED OUT FOR FIREBASE MIGRATION]
+      // return api.put('/notifications/read-all');
+      return null;
+    },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['notifications'] }),
   });
 
   // Clear single notification
   const clearOne = useMutation({
-    mutationFn: (id: string) => api.put(`/notifications/${id}/clear`),
+    mutationFn: async (_id: string) => {
+      // [LEGACY API - COMMENTED OUT FOR FIREBASE MIGRATION]
+      // return api.put(`/notifications/${_id}/clear`);
+      return null;
+    },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['notifications'] }),
   });
 
   // Clear all notifications
   const clearAll = useMutation({
-    mutationFn: () => api.put('/notifications/clear-all'),
+    mutationFn: async () => {
+      // [LEGACY API - COMMENTED OUT FOR FIREBASE MIGRATION]
+      // return api.put('/notifications/clear-all');
+      return null;
+    },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['notifications'] }),
   });
 

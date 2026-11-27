@@ -10,7 +10,10 @@ import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
 import { useTheme } from '@/contexts/ThemeContext';
 import { cn } from '@/lib/utils';
-import api from '@/services/apiService';
+import { addDoc, collection, serverTimestamp } from 'firebase/firestore';
+import { db } from '@/lib/firebase';
+// [LEGACY API - COMMENTED OUT FOR FIREBASE MIGRATION]
+// import api from '@/services/apiService';
 
 const Contact = () => {
   const navigate = useNavigate();
@@ -35,19 +38,27 @@ const Contact = () => {
 
     try {
       setLoading(true);
-      await api.post('/feedback/public', { name, email, message });
+      await addDoc(collection(db, 'feedback'), {
+        name: name.trim(),
+        email: email.trim(),
+        message: message.trim(),
+        createdAt: serverTimestamp(),
+        source: 'web',
+      });
+      // [LEGACY API - COMMENTED OUT FOR FIREBASE MIGRATION]
+      // await api.post('/feedback/public', { name, email, message });
       toast({
         title: 'Message Sent!',
-        description: 'Thank you for reaching out. We have sent a confirmation to your email.',
+        description: 'Thank you for reaching out. We have received your message.',
       });
       setName('');
       setEmail('');
       setMessage('');
     } catch (error: any) {
-      const errMsg = error.response?.data?.error || 'Could not send message. Please try again later.';
+      console.error('Error submitting feedback to Firestore:', error);
       toast({
-        title: 'Failed to send',
-        description: errMsg,
+        title: 'Could not send message',
+        description: 'Please email us directly at ck.futuretech@gmail.com.',
         variant: 'destructive',
       });
     } finally {

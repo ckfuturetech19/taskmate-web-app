@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { Workspace, WorkspaceRole, WorkspaceState } from '@/types/workspace';
-import api from '@/services/apiService';
+// [LEGACY API - COMMENTED OUT FOR FIREBASE MIGRATION]
+// import api from '@/services/apiService';
 import { useAuth } from '@/contexts/AuthContext';
 import { toast } from 'sonner';
 

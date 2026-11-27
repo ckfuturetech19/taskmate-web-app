@@ -1,4 +1,5 @@
-import api from './apiService';
+// [LEGACY API - COMMENTED OUT FOR FIREBASE MIGRATION]
+// import api from './apiService';
 
 export interface NoteMember {
   id: string;
@@ -27,37 +28,49 @@ export interface Note {
 }
 
 export const NoteService = {
-  getNotes: async () => {
-    const res = await api.get<Note[]>('/notes');
-    const rawData = res.data as any;
-    if (rawData && typeof rawData === 'object' && 'notes' in rawData) {
-      res.data = rawData.notes;
-    }
-    return res;
+  getNotes: async (): Promise<{ data: Note[] }> => {
+    // [LEGACY API - COMMENTED OUT FOR FIREBASE MIGRATION]
+    // const res = await api.get<Note[]>('/notes');
+    // const rawData = res.data as any;
+    // if (rawData && typeof rawData === 'object' && 'notes' in rawData) {
+    //   res.data = rawData.notes;
+    // }
+    // return res;
+    return { data: [] };
   },
-  createNote: async (data: { title: string; isGroup?: boolean; reminder?: string; reminderUtc?: string }) => {
-    const res = await api.post<Note>('/notes', data);
-    const rawData = res.data as any;
-    if (rawData && typeof rawData === 'object' && 'note' in rawData) {
-      res.data = rawData.note;
-    }
-    return res;
+  createNote: async (_data: { title: string; isGroup?: boolean; reminder?: string; reminderUtc?: string }): Promise<{ data: Note }> => {
+    // [LEGACY API - COMMENTED OUT FOR FIREBASE MIGRATION]
+    // const res = await api.post<Note>('/notes', data);
+    // const rawData = res.data as any;
+    // if (rawData && typeof rawData === 'object' && 'note' in rawData) {
+    //   res.data = rawData.note;
+    // }
+    // return res;
+    return { data: null as unknown as Note };
   },
-  updateNote: async (id: string, data: { title?: string; content?: string; reminder?: string | null; reminderUtc?: string | null }) => {
-    const res = await api.put<Note>(`/notes/${id}`, data);
-    const rawData = res.data as any;
-    if (rawData && typeof rawData === 'object' && 'note' in rawData) {
-      res.data = rawData.note;
-    }
-    return res;
+  updateNote: async (_id: string, _data: { title?: string; content?: string; reminder?: string | null; reminderUtc?: string | null }): Promise<{ data: Note }> => {
+    // [LEGACY API - COMMENTED OUT FOR FIREBASE MIGRATION]
+    // const res = await api.put<Note>(`/notes/${id}`, data);
+    // const rawData = res.data as any;
+    // if (rawData && typeof rawData === 'object' && 'note' in rawData) {
+    //   res.data = rawData.note;
+    // }
+    // return res;
+    return { data: null as unknown as Note };
   },
-  joinNote: async (inviteCode: string) => {
-    const res = await api.post<Note>('/notes/join', { inviteCode });
-    const rawData = res.data as any;
-    if (rawData && typeof rawData === 'object' && 'note' in rawData) {
-      res.data = rawData.note;
-    }
-    return res;
+  joinNote: async (_inviteCode: string): Promise<{ data: Note }> => {
+    // [LEGACY API - COMMENTED OUT FOR FIREBASE MIGRATION]
+    // const res = await api.post<Note>('/notes/join', { inviteCode });
+    // const rawData = res.data as any;
+    // if (rawData && typeof rawData === 'object' && 'note' in rawData) {
+    //   res.data = rawData.note;
+    // }
+    // return res;
+    return { data: null as unknown as Note };
   },
-  deleteNote: (id: string) => api.delete(`/notes/${id}`),
+  deleteNote: async (_id: string): Promise<{ data: null }> => {
+    // [LEGACY API - COMMENTED OUT FOR FIREBASE MIGRATION]
+    // return api.delete(`/notes/${id}`);
+    return { data: null };
+  },
 };

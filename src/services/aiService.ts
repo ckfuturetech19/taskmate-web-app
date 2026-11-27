@@ -1,6 +1,7 @@
-import axios from 'axios';
-
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+// [LEGACY API - COMMENTED OUT FOR FIREBASE MIGRATION]
+// import axios from 'axios';
+//
+// const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 
 export interface GeminiResponse {
   response: string;
@@ -11,25 +12,30 @@ export const AIService = {
   /**
    * Sends a prompt to the Gemini AI backend
    */
-  async generateResponse(prompt: string, model: string = 'gemini-flash-lite-latest'): Promise<GeminiResponse> {
-    try {
-      const token = localStorage.getItem('token');
-      const response = await axios.post(`${API_URL}/ai/gemini`, 
-        { prompt, model },
-        {
-          headers: {
-            Authorization: `Bearer ${token}`
-          }
-        }
-      );
-      return response.data;
-    } catch (error: any) {
-      console.error('AIService Error:', error);
-      return { 
-        response: '', 
-        error: error.response?.data?.error || 'Failed to connect to AI service' 
-      };
-    }
+  async generateResponse(_prompt: string, _model: string = 'gemini-flash-lite-latest'): Promise<GeminiResponse> {
+    // [LEGACY API - COMMENTED OUT FOR FIREBASE MIGRATION]
+    // try {
+    //   const token = localStorage.getItem('token');
+    //   const response = await axios.post(`${API_URL}/ai/gemini`,
+    //     { prompt, model },
+    //     {
+    //       headers: {
+    //         Authorization: `Bearer ${token}`
+    //       }
+    //     }
+    //   );
+    //   return response.data;
+    // } catch (error: any) {
+    //   console.error('AIService Error:', error);
+    //   return {
+    //     response: '',
+    //     error: error.response?.data?.error || 'Failed to connect to AI service'
+    //   };
+    // }
+    return {
+      response: '',
+      error: 'AI service is currently being migrated to Firebase.',
+    };
   },
 
   /**
@@ -61,7 +67,7 @@ export const AIService = {
     
     Note Content:
     ${content}`;
-    
+
     const result = await this.generateResponse(prompt);
     return result.response;
   },
@@ -83,21 +89,20 @@ export const AIService = {
     - "reminder": (ISO date string for a reminder notification, slightly before the due date)
     
     Make the suggestions professional, actionable, and highly relevant to the title. Ensure all dates are in the FUTURE relative to ${now.toLocaleString()}.`;
-    
+
     const result = await this.generateResponse(prompt);
     try {
-      // Robust JSON extraction
       const text = result.response.trim();
       const jsonStart = text.indexOf('{');
       const jsonEnd = text.lastIndexOf('}');
-      
+
       if (jsonStart !== -1 && jsonEnd !== -1) {
         const jsonStr = text.substring(jsonStart, jsonEnd + 1);
         return JSON.parse(jsonStr);
       }
       return null;
     } catch (e) {
-      console.error("Failed to parse AI task enhancement:", e);
+      console.error('Failed to parse AI task enhancement:', e);
       return null;
     }
   },
@@ -105,57 +110,63 @@ export const AIService = {
   /**
    * Saves an AI insight to the database
    */
-  async saveInsight(noteId: string, content: string, type: string): Promise<any> {
-    try {
-      const token = localStorage.getItem('token');
-      const response = await axios.post(`${API_URL}/ai/insights`, 
-        { noteId, content, type },
-        { headers: { Authorization: `Bearer ${token}` } }
-      );
-      const rawData = response.data;
-      if (rawData && typeof rawData === 'object' && 'insight' in rawData) {
-        return rawData.insight;
-      }
-      return rawData;
-    } catch (error) {
-      console.error('Error saving insight:', error);
-      return null;
-    }
+  async saveInsight(_noteId: string, _content: string, _type: string): Promise<any> {
+    // [LEGACY API - COMMENTED OUT FOR FIREBASE MIGRATION]
+    // try {
+    //   const token = localStorage.getItem('token');
+    //   const response = await axios.post(`${API_URL}/ai/insights`,
+    //     { noteId, content, type },
+    //     { headers: { Authorization: `Bearer ${token}` } }
+    //   );
+    //   const rawData = response.data;
+    //   if (rawData && typeof rawData === 'object' && 'insight' in rawData) {
+    //     return rawData.insight;
+    //   }
+    //   return rawData;
+    // } catch (error) {
+    //   console.error('Error saving insight:', error);
+    //   return null;
+    // }
+    return null;
   },
 
   /**
    * Fetches all AI insights for a note
    */
-  async getInsights(noteId: string): Promise<any[]> {
-    try {
-      const token = localStorage.getItem('token');
-      const response = await axios.get(`${API_URL}/ai/insights/${noteId}`, 
-        { headers: { Authorization: `Bearer ${token}` } }
-      );
-      const rawData = response.data;
-      if (rawData && typeof rawData === 'object' && 'insights' in rawData) {
-        return rawData.insights;
-      }
-      return Array.isArray(rawData) ? rawData : [];
-    } catch (error) {
-      console.error('Error fetching insights:', error);
-      return [];
-    }
+  async getInsights(_noteId: string): Promise<any[]> {
+    // [LEGACY API - COMMENTED OUT FOR FIREBASE MIGRATION]
+    // try {
+    //   const token = localStorage.getItem('token');
+    //   const response = await axios.get(`${API_URL}/ai/insights/${noteId}`,
+    //     { headers: { Authorization: `Bearer ${token}` } }
+    //   );
+    //   const rawData = response.data;
+    //   if (rawData && typeof rawData === 'object' && 'insights' in rawData) {
+    //     return rawData.insights;
+    //   }
+    //   return Array.isArray(rawData) ? rawData : [];
+    // } catch (error) {
+    //   console.error('Error fetching insights:', error);
+    //   return [];
+    // }
+    return [];
   },
 
   /**
    * Deletes an AI insight
    */
-  async deleteInsight(id: string): Promise<boolean> {
-    try {
-      const token = localStorage.getItem('token');
-      await axios.delete(`${API_URL}/ai/insights/${id}`, 
-        { headers: { Authorization: `Bearer ${token}` } }
-      );
-      return true;
-    } catch (error) {
-      console.error('Error deleting insight:', error);
-      return false;
-    }
-  }
+  async deleteInsight(_id: string): Promise<boolean> {
+    // [LEGACY API - COMMENTED OUT FOR FIREBASE MIGRATION]
+    // try {
+    //   const token = localStorage.getItem('token');
+    //   await axios.delete(`${API_URL}/ai/insights/${id}`,
+    //     { headers: { Authorization: `Bearer ${token}` } }
+    //   );
+    //   return true;
+    // } catch (error) {
+    //   console.error('Error deleting insight:', error);
+    //   return false;
+    // }
+    return false;
+  },
 };

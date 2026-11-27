@@ -18,7 +18,8 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
 import { toast } from 'sonner';
-import api from '@/services/apiService';
+// [LEGACY API - COMMENTED OUT FOR FIREBASE MIGRATION]
+// import api from '@/services/apiService';
 import { useQuery } from '@tanstack/react-query';
 import { Skeleton } from '@/components/ui/skeleton';
 import { InviteMemberModal } from '@/components/workspace/InviteMemberModal';

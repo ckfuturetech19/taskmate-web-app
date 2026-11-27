@@ -5,7 +5,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { useAuth } from '@/contexts/AuthContext';
-import api from '@/services/apiService';
+// [LEGACY API - COMMENTED OUT FOR FIREBASE MIGRATION]
+// import api from '@/services/apiService';
 import { toast } from '@/hooks/use-toast';
 import { Users, Shield, Calendar, Search, Trash2, Crown, Clock } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -34,66 +35,81 @@ const AdminUsers = () => {
   const [proDates, setProDates] = useState({ start: '', end: '' });
 
   const fetchUsers = async () => {
-    try {
-      setLoading(true);
-      const response = await api.get('/admin/users');
-      setUsers(response.data);
-    } catch (error) {
-      console.error('Error fetching users:', error);
-      toast({
-        title: 'Error',
-        description: 'Failed to fetch user list. Are you an admin?',
-        variant: 'destructive',
-      });
-    } finally {
-      setLoading(false);
-    }
+    setLoading(false);
+    setUsers([]);
+    // [LEGACY API - COMMENTED OUT FOR FIREBASE MIGRATION]
+    // try {
+    //   setLoading(true);
+    //   const response = await api.get('/admin/users');
+    //   setUsers(response.data);
+    // } catch (error) {
+    //   console.error('Error fetching users:', error);
+    //   toast({
+    //     title: 'Error',
+    //     description: 'Failed to fetch user list. Are you an admin?',
+    //     variant: 'destructive',
+    //   });
+    // } finally {
+    //   setLoading(false);
+    // }
   };
 
   useEffect(() => {
     fetchUsers();
   }, []);
 
-  const handleUpdateProStatus = async (userId: string, isPro: boolean) => {
-    try {
-      await api.put('/admin/users/pro', { 
-        userId, 
-        isPro,
-        proStartDate: isPro ? proDates.start : null,
-        proEndDate: isPro ? proDates.end : null
-      });
-      toast({
-        title: 'Success',
-        description: `User pro status updated.`,
-      });
-      setEditingProUser(null);
-      fetchUsers();
-    } catch (error) {
-      toast({
-        title: 'Error',
-        description: 'Failed to update pro status.',
-        variant: 'destructive',
-      });
-    }
+  const handleUpdateProStatus = async (_userId: string, _isPro: boolean) => {
+    // [LEGACY API - COMMENTED OUT FOR FIREBASE MIGRATION]
+    // try {
+    //   await api.put('/admin/users/pro', {
+    //     userId,
+    //     isPro,
+    //     proStartDate: isPro ? proDates.start : null,
+    //     proEndDate: isPro ? proDates.end : null
+    //   });
+    //   toast({
+    //     title: 'Success',
+    //     description: `User pro status updated.`,
+    //   });
+    //   setEditingProUser(null);
+    //   fetchUsers();
+    // } catch (error) {
+    //   toast({
+    //     title: 'Error',
+    //     description: 'Failed to update pro status.',
+    //     variant: 'destructive',
+    //   });
+    // }
+    toast({
+      title: 'Unavailable',
+      description: 'Admin user management is disabled during Firebase migration.',
+      variant: 'destructive',
+    });
   };
 
-  const handleDeleteUser = async (userId: string) => {
+  const handleDeleteUser = async (_userId: string) => {
     if (!window.confirm('Are you sure you want to delete this user? This action is irreversible.')) return;
-    
-    try {
-      await api.delete(`/admin/users/${userId}`);
-      toast({
-        title: 'User Deleted',
-        description: 'User has been removed from the system.',
-      });
-      fetchUsers();
-    } catch (error) {
-      toast({
-        title: 'Error',
-        description: 'Failed to delete user.',
-        variant: 'destructive',
-      });
-    }
+
+    // [LEGACY API - COMMENTED OUT FOR FIREBASE MIGRATION]
+    // try {
+    //   await api.delete(`/admin/users/${userId}`);
+    //   toast({
+    //     title: 'User Deleted',
+    //     description: 'User has been removed from the system.',
+    //   });
+    //   fetchUsers();
+    // } catch (error) {
+    //   toast({
+    //     title: 'Error',
+    //     description: 'Failed to delete user.',
+    //     variant: 'destructive',
+    //   });
+    // }
+    toast({
+      title: 'Unavailable',
+      description: 'Admin user deletion is disabled during Firebase migration.',
+      variant: 'destructive',
+    });
   };
 
   const filteredUsers = users.filter(user => 

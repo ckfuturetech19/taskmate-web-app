@@ -33,7 +33,8 @@
     <!-- Google Search Console Verification -->
     <meta name="google-site-verification" content="GSC_VERIFICATION_TOKEN" />
 
-    <!-- Google Analytics (gtag.js) -->
+    <!-- Google Analytics (gtag.js) - Handled via Firebase Analytics (getAnalytics(app) with measurementId: G-3477GVL8NB) -->
+    <!--
     <script async src="https://www.googletagmanager.com/gtag/js?id=G-XXXXXXXXXX"></script>
     <script>
       window.dataLayer = window.dataLayer || [];
@@ -41,6 +42,7 @@
       gtag('js', new Date());
       gtag('config', 'G-XXXXXXXXXX');
     </script>
+    -->
 
     <!-- Microsoft Clarity -->
     <script type="text/javascript">
@@ -54,9 +56,11 @@
     <!-- OneSignal SDK -->
     <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
 
-    <!-- Google Sign-In SDK -->
+    <!-- Google Sign-In SDK (Legacy GSI - Shifted to direct Firebase Auth SDK) -->
+    <!--
     <meta name="google-signin-client_id" content="425325230785-7lbi1ed5jm2ei5v6vudsp080911u7vru.apps.googleusercontent.com">
     <script src="https://accounts.google.com/gsi/client" async defer></script>
+    -->
   </head>
 
   <body>

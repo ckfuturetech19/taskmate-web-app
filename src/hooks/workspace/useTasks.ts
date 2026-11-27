@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import api from '@/services/apiService';
+// [LEGACY API - COMMENTED OUT FOR FIREBASE MIGRATION]
+// import api from '@/services/apiService';
 import { useWorkspace } from '@/providers/WorkspaceProvider';
 import { toast } from 'sonner';
 
@@ -10,27 +11,30 @@ export const useTasks = (projectId?: string) => {
   const query = useQuery({
     queryKey: ['team-tasks', currentWorkspace?.id, projectId],
     queryFn: async () => {
-      const url = projectId ? `/team-tasks/tasks?projectId=${projectId}` : '/team-tasks/tasks';
-      const response = await api.get(url);
-      if (response.data.success) {
-        return response.data.data || [];
-      }
-      throw new Error(response.data.message || 'Failed to fetch tasks');
+      // [LEGACY API - COMMENTED OUT FOR FIREBASE MIGRATION]
+      // const url = projectId ? `/team-tasks/tasks?projectId=${projectId}` : '/team-tasks/tasks';
+      // const response = await api.get(url);
+      // if (response.data.success) {
+      //   return response.data.data || [];
+      // }
+      // throw new Error(response.data.message || 'Failed to fetch tasks');
+      return [];
     },
     enabled: !!currentWorkspace,
   });
 
   const createTask = useMutation({
-    mutationFn: async (data: any) => {
-      const response = await api.post('/team-tasks/tasks', data);
-      return response.data.success ? response.data.data : response.data;
+    mutationFn: async (_data: any) => {
+      // [LEGACY API - COMMENTED OUT FOR FIREBASE MIGRATION]
+      // const response = await api.post('/team-tasks/tasks', data);
+      // return response.data.success ? response.data.data : response.data;
+      return null;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['team-tasks', currentWorkspace?.id] });
-      toast.success('Task created successfully');
     },
     onError: (error: any) => {
-      toast.error(error.response?.data?.message || 'Failed to create task');
+      toast.error(error?.message || 'Failed to create task');
     },
   });
 
@@ -44,35 +48,39 @@ export const useTask = (id: string) => {
   const query = useQuery({
     queryKey: ['team-task', id],
     queryFn: async () => {
-      const response = await api.get(`/team-tasks/tasks/${id}/`);
-      if (response.data.success) {
-        return response.data.data;
-      }
-      throw new Error(response.data.message || 'Failed to fetch task');
+      // [LEGACY API - COMMENTED OUT FOR FIREBASE MIGRATION]
+      // const response = await api.get(`/team-tasks/tasks/${id}/`);
+      // if (response.data.success) {
+      //   return response.data.data;
+      // }
+      // throw new Error(response.data.message || 'Failed to fetch task');
+      return null;
     },
     enabled: !!id && !!currentWorkspace,
   });
 
   const updateTask = useMutation({
-    mutationFn: async (data: any) => {
-      const response = await api.patch(`/team-tasks/tasks/${id}`, data);
-      return response.data.success ? response.data.data : response.data;
+    mutationFn: async (_data: any) => {
+      // [LEGACY API - COMMENTED OUT FOR FIREBASE MIGRATION]
+      // const response = await api.patch(`/team-tasks/tasks/${id}`, data);
+      // return response.data.success ? response.data.data : response.data;
+      return null;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['team-task', id] });
       queryClient.invalidateQueries({ queryKey: ['team-tasks', currentWorkspace?.id] });
-      toast.success('Task updated');
     },
   });
 
   const deleteTask = useMutation({
     mutationFn: async () => {
-      const response = await api.delete(`/team-tasks/tasks/${id}`);
-      return response.data;
+      // [LEGACY API - COMMENTED OUT FOR FIREBASE MIGRATION]
+      // const response = await api.delete(`/team-tasks/tasks/${id}`);
+      // return response.data;
+      return null;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['team-tasks', currentWorkspace?.id] });
-      toast.success('Task deleted');
     },
   });
 
@@ -85,34 +93,38 @@ export const useTaskComments = (taskId: string) => {
   const query = useQuery({
     queryKey: ['task-comments', taskId],
     queryFn: async () => {
-      const response = await api.get(`/team-tasks/tasks/${taskId}/comments/`);
-      if (response.data.success) {
-        return response.data.data || [];
-      }
-      throw new Error(response.data.message || 'Failed to fetch comments');
+      // [LEGACY API - COMMENTED OUT FOR FIREBASE MIGRATION]
+      // const response = await api.get(`/team-tasks/tasks/${taskId}/comments/`);
+      // if (response.data.success) {
+      //   return response.data.data || [];
+      // }
+      // throw new Error(response.data.message || 'Failed to fetch comments');
+      return [];
     },
     enabled: !!taskId,
   });
 
   const addComment = useMutation({
-    mutationFn: async (content: string) => {
-      const response = await api.post(`/team-tasks/tasks/${taskId}/comments/`, { content });
-      return response.data;
+    mutationFn: async (_content: string) => {
+      // [LEGACY API - COMMENTED OUT FOR FIREBASE MIGRATION]
+      // const response = await api.post(`/team-tasks/tasks/${taskId}/comments/`, { content });
+      // return response.data;
+      return null;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['task-comments', taskId] });
-      toast.success('Comment added');
     },
   });
 
   const deleteComment = useMutation({
-    mutationFn: async (commentId: string) => {
-      const response = await api.delete(`/team-tasks/tasks/comments/${commentId}/`);
-      return response.data;
+    mutationFn: async (_commentId: string) => {
+      // [LEGACY API - COMMENTED OUT FOR FIREBASE MIGRATION]
+      // const response = await api.delete(`/team-tasks/tasks/comments/${commentId}/`);
+      // return response.data;
+      return null;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['task-comments', taskId] });
-      toast.success('Comment deleted');
     },
   });
 
@@ -123,11 +135,13 @@ export const useTaskActivities = (taskId: string) => {
   return useQuery({
     queryKey: ['task-activities', taskId],
     queryFn: async () => {
-      const response = await api.get(`/team-tasks/tasks/${taskId}/activities/`);
-      if (response.data.success) {
-        return response.data.data || [];
-      }
-      throw new Error(response.data.message || 'Failed to fetch activities');
+      // [LEGACY API - COMMENTED OUT FOR FIREBASE MIGRATION]
+      // const response = await api.get(`/team-tasks/tasks/${taskId}/activities/`);
+      // if (response.data.success) {
+      //   return response.data.data || [];
+      // }
+      // throw new Error(response.data.message || 'Failed to fetch activities');
+      return [];
     },
     enabled: !!taskId,
   });

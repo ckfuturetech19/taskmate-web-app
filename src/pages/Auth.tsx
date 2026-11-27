@@ -19,13 +19,15 @@ const Auth = () => {
     user, 
     signInWithGoogle, 
     signInWithEmail, 
-    signUpWithEmail, 
+    signUpWithEmail,
+    resetPassword,
   } = useAuth();
   const { theme } = useTheme();
   
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
+  const [resetLoading, setResetLoading] = useState(false);
   
   const [signInEmail, setSignInEmail] = useState('');
   const [signInPassword, setSignInPassword] = useState('');
@@ -42,54 +44,97 @@ const Auth = () => {
     }
   }, [user, navigate]);
 
-  useEffect(() => {
-    const initGoogle = () => {
-      const google = (window as any).google;
-      if (google && google.accounts) {
-        google.accounts.id.initialize({
-          client_id: import.meta.env.VITE_GOOGLE_CLIENT_ID || "425325230785-7lbi1ed5jm2ei5v6vudsp080911u7vru.apps.googleusercontent.com",
-          callback: async (response: any) => {
-            try {
-              setGoogleLoading(true);
-              await signInWithGoogle(response.credential);
-            } catch (error: any) {
-              toast({ 
-                title: 'Sign in failed', 
-                description: error.message, 
-                variant: 'destructive' 
-              });
-            } finally {
-              setGoogleLoading(false);
-            }
-          }
-        });
+  // [LEGACY GSI - COMMENTED OUT FOR DIRECT FIREBASE AUTH]
+  // useEffect(() => {
+  //   const initGoogle = () => {
+  //     const google = (window as any).google;
+  //     if (google && google.accounts) {
+  //       google.accounts.id.initialize({
+  //         client_id: import.meta.env.VITE_GOOGLE_CLIENT_ID || "425325230785-7lbi1ed5jm2ei5v6vudsp080911u7vru.apps.googleusercontent.com",
+  //         callback: async (response: any) => {
+  //           try {
+  //             setGoogleLoading(true);
+  //             await signInWithGoogle(response.credential);
+  //           } catch (error: any) {
+  //             toast({
+  //               title: 'Sign in failed',
+  //               description: error.message,
+  //               variant: 'destructive'
+  //             });
+  //           } finally {
+  //             setGoogleLoading(false);
+  //           }
+  //         }
+  //       });
+  //
+  //       const btnElement = document.getElementById("google-signin-button");
+  //       if (btnElement) {
+  //         google.accounts.id.renderButton(
+  //           btnElement,
+  //           {
+  //             theme: theme === 'dark' ? "filled_black" : "outline",
+  //             size: "large",
+  //             width: btnElement.clientWidth || 340,
+  //             text: "continue_with",
+  //             shape: "rectangular"
+  //           }
+  //         );
+  //       }
+  //     }
+  //   };
+  //
+  //   const checkGoogle = setInterval(() => {
+  //     const google = (window as any).google;
+  //     if (google && google.accounts) {
+  //       initGoogle();
+  //       clearInterval(checkGoogle);
+  //     }
+  //   }, 100);
+  //
+  //   return () => clearInterval(checkGoogle);
+  // }, [theme]);
 
-        const btnElement = document.getElementById("google-signin-button");
-        if (btnElement) {
-          google.accounts.id.renderButton(
-            btnElement,
-            { 
-              theme: theme === 'dark' ? "filled_black" : "outline", 
-              size: "large", 
-              width: btnElement.clientWidth || 340,
-              text: "continue_with",
-              shape: "rectangular"
-            }
-          );
-        }
-      }
-    };
+  const handleGoogleSignIn = async () => {
+    try {
+      setGoogleLoading(true);
+      await signInWithGoogle();
+    } catch (error: any) {
+      toast({
+        title: 'Sign in failed',
+        description: error.message,
+        variant: 'destructive',
+      });
+    } finally {
+      setGoogleLoading(false);
+    }
+  };
 
-    const checkGoogle = setInterval(() => {
-      const google = (window as any).google;
-      if (google && google.accounts) {
-        initGoogle();
-        clearInterval(checkGoogle);
-      }
-    }, 100);
-
-    return () => clearInterval(checkGoogle);
-  }, [theme]);
+  const handleForgotPassword = async () => {
+    if (!signInEmail.trim()) {
+      toast({
+        title: 'Enter your email',
+        description: 'Please enter your email address first to reset your password.',
+        variant: 'destructive',
+      });
+      return;
+    }
+    try {
+      setResetLoading(true);
+      await resetPassword(signInEmail);
+      toast({
+        title: 'Password reset sent',
+        description: `Check ${signInEmail.trim()} for a link to reset your password.`,
+      });
+    } catch (error: any) {
+      toast({
+        title: 'Reset failed',
+        description: error.message,
+        variant: 'destructive',
+      });
+    } finally {
+      setResetLoading(false);
+    }
+  };
 
   const handleEmailSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -111,6 +156,14 @@ const Auth = () => {
     e.preventDefault();
     if (!signUpEmail || !signUpPassword || !signUpName) {
       toast({ title: 'Missing fields', description: 'Please fill in all fields.', variant: 'destructive' });
+      return;
+    }
+    if (signUpPassword.length < 6) {
+      toast({
+        title: 'Weak password',
+        description: 'Password should be at least 6 characters long.',
+        variant: 'destructive',
+      });
       return;
     }
     try {
@@ -251,7 +304,17 @@ const Auth = () => {
                         </div>
                       </div>
                       <div className="space-y-3">
-                        <Label className="text-[10px] font-black uppercase tracking-[0.3em] text-[var(--aurora-text-muted)] ml-1">Password</Label>
+                        <div className="flex items-center justify-between">
+                          <Label className="text-[10px] font-black uppercase tracking-[0.3em] text-[var(--aurora-text-muted)] ml-1">Password</Label>
+                          <button
+                            type="button"
+                            onClick={handleForgotPassword}
+                            disabled={resetLoading}
+                            className="text-[10px] font-bold uppercase tracking-wider text-[#8B65C8] hover:text-[#F0607A] transition-colors disabled:opacity-50"
+                          >
+                            {resetLoading ? 'Sending...' : 'Forgot password?'}
+                          </button>
+                        </div>
                         <div className="relative">
                           <Lock className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-[var(--aurora-text-muted)]" />
                           <Input 
@@ -339,7 +402,17 @@ const Auth = () => {
                         </div>
                       </div>
                       <div className="space-y-3">
-                        <Label className="text-[10px] font-black uppercase tracking-[0.3em] text-[var(--aurora-text-muted)] ml-1">Password</Label>
+                        <div className="flex items-center justify-between">
+                          <Label className="text-[10px] font-black uppercase tracking-[0.3em] text-[var(--aurora-text-muted)] ml-1">Password</Label>
+                          <button
+                            type="button"
+                            onClick={handleForgotPassword}
+                            disabled={resetLoading}
+                            className="text-[10px] font-bold uppercase tracking-wider text-[#8B65C8] hover:text-[#F0607A] transition-colors disabled:opacity-50"
+                          >
+                            {resetLoading ? 'Sending...' : 'Forgot password?'}
+                          </button>
+                        </div>
                         <div className="relative">
                           <Lock className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-[var(--aurora-text-muted)]" />
                           <Input 
@@ -402,11 +475,36 @@ const Auth = () => {
                 </div>
 
                 <div className="w-full flex justify-center">
-                  <div 
-                    id="google-signin-button" 
+                  {/* [LEGACY GSI BUTTON - COMMENTED OUT FOR DIRECT FIREBASE AUTH] */}
+                  {/* <div
+                    id="google-signin-button"
                     className="w-full max-w-sm flex justify-center"
                     style={{ minHeight: '44px' }}
-                  ></div>
+                  ></div> */}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={handleGoogleSignIn}
+                    disabled={googleLoading || loading}
+                    className={cn(
+                      "w-full h-14 rounded-2xl border font-bold tracking-wider transition-all hover:scale-[1.02] active:scale-[0.98]",
+                      theme === 'dark'
+                        ? "bg-white/5 border-white/10 text-white hover:bg-white/10 hover:border-[#8B65C8]/40"
+                        : "bg-white border-slate-200 text-slate-900 hover:bg-slate-50 hover:border-[#8B65C8]/40 shadow-sm"
+                    )}
+                  >
+                    {googleLoading ? (
+                      <span className="flex items-center justify-center gap-2">
+                        <Loader2 className="h-5 w-5 animate-spin" />
+                        CONNECTING GOOGLE...
+                      </span>
+                    ) : (
+                      <span className="flex items-center justify-center">
+                        <GoogleIcon />
+                        Continue with Google
+                      </span>
+                    )}
+                  </Button>
                 </div>
               </div>
 
