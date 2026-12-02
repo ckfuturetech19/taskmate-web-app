@@ -119,7 +119,7 @@ export function subscribeMembers(c: DataContext, groupId: string, onData: (m: Me
       const x = d.data(EST) as Raw;
       return {
         userId: typeof x.userId === 'string' ? x.userId : d.id,
-        role: x.role === 'OWNER' ? 'OWNER' : 'MEMBER',
+        role: String(x.role ?? '').toUpperCase() === 'OWNER' ? 'OWNER' : 'MEMBER', // older records may store it in another case
         joinedAt: toIso(x.joinedAt) ?? toIso(x.createdAt) ?? '',
         displayName: typeof x.displayName === 'string' ? x.displayName.trim() : '',
       } as MemberDoc;

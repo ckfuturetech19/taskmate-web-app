@@ -144,7 +144,7 @@ const GroupDetail = () => {
             <PanelHeader title={`Members${members.members.length ? ` · ${members.members.length}` : ''}`} />
             {members.loading ? <SkeletonRows rows={2} /> : (
               <ul>
-                {[...members.members].sort((a, b) => (a.role === 'OWNER' ? -1 : 0) - (b.role === 'OWNER' ? -1 : 0) || a.joinedAt.localeCompare(b.joinedAt)).map((m) => {
+                {[...members.members].map((m) => (group && m.userId === group.ownerId ? { ...m, role: 'OWNER' as const } : m)).sort((a, b) => (a.role === 'OWNER' ? -1 : 0) - (b.role === 'OWNER' ? -1 : 0) || a.joinedAt.localeCompare(b.joinedAt)).map((m) => {
                   const me = m.userId === user?.id;
                   const name = m.displayName || (me ? user?.displayName : '') || (m.role === 'OWNER' ? 'Group owner' : 'Member');
                   const joined = m.joinedAt ? new Date(m.joinedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
