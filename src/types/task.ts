@@ -37,6 +37,7 @@ export interface Task {
   categoryId?: string;
   recurrenceFrequency?: number;
   recurrenceType?: RecurrenceType;
+  isRecurring?: boolean;
   recurrence?: Recurrence;
   lastCompleted?: string;
   nextDueDate?: string;

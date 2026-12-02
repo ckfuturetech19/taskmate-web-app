@@ -1,7 +1,10 @@
 import { useMemo, useState } from 'react';
 import { CheckCircle2, Circle, ListChecks, Plus, Repeat, Search, Trash2, X } from 'lucide-react';
 import AppLayout from '@/components/app/AppLayout';
-import TaskDialog from '@/components/tasks/TaskDialog';
+import TaskEditor from '@/components/tasks/TaskEditor';
+import QuickAdd from '@/components/tasks/QuickAdd';
+import PendingCapturePanel from '@/components/tasks/PendingCapturePanel';
+import { useNotificationPermission } from '@/hooks/useNotificationPermission';
 import { EmptyState, ErrorNotice, OfflineNotice, Panel, SkeletonRows, btnPrimary, btnSecondary, formatDue, inputCls, PRIORITY_STYLE } from '@/components/app/kit';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
@@ -157,6 +160,7 @@ const Tasks = () => {
   const { entitlement, can, loading: planLoading } = useEntitlement();
   const { gateFor, handleError, openGate } = useUpgradeGate();
   const canManage = entitlement.isPro;
+  const notif = useNotificationPermission();
 
   const [filter, setFilter] = useState<Filter>('all');
   const [q, setQ] = useState('');
@@ -205,10 +209,25 @@ const Tasks = () => {
     setDialog({ open: true, task: null });
   };
 
-  const save = async (data: Omit<Task, 'id' | 'createdAt' | 'userId' | 'completed'>) => {
+  const save = async (data: Partial<Task> & { title: string }) => {
     const editing = dialog.task;
-    setDialog({ open: false, task: null });
-    await run(() => (editing?.id ? updateTask(editing.id, data) : addTask(data)), editing ? 'Could not save the task' : 'Could not create the task');
+    try {
+      if (editing?.id) await updateTask(editing.id, data);
+      else await addTask(data as Omit<Task, 'id' | 'createdAt' | 'userId' | 'completed'>);
+      setDialog({ open: false, task: null });
+    } catch (e) {
+      if (handleError(e)) return setDialog({ open: false, task: null });
+      throw e; // the editor shows the message and keeps what was typed
+    }
+  };
+
+  const quickAdd = async (items: Array<Partial<Task> & { title: string }>) => {
+    try {
+      for (const t of items) await addTask(t as Omit<Task, 'id' | 'createdAt' | 'userId' | 'completed'>);
+      toast({ title: items.length === 1 ? 'Task added' : `${items.length} tasks added` });
+    } catch (e) {
+      if (!handleError(e)) toast({ title: 'Could not add the task', description: e instanceof Error ? e.message : undefined, variant: 'destructive' });
+    }
   };
 
   const sections = filter === 'all' && !q
@@ -231,6 +250,8 @@ const Tasks = () => {
     <AppLayout title="Tasks" actions={addBtn}>
       <div className="space-y-4">
         {tasksOffline && <OfflineNotice />}
+        <PendingCapturePanel />
+        <QuickAdd canManage={canManage} allowReminder={notif.state === 'granted'} nextColorIndex={personal.length % 12} onLocked={() => gateFor('task.create', { reason: entitlement.isUnverified ? 'unverified' : 'pro-only' })} onAdd={quickAdd} />
         {!canManage && !entitlement.isUnverified && !noteDismissed && (
           <div className="flex items-start gap-3 rounded-lg border border-slate-200 bg-white px-4 py-3 text-[13px] leading-relaxed text-slate-600 dark:border-white/10 dark:bg-[#12121a] dark:text-slate-400">
             <p className="flex-1">
@@ -308,7 +329,7 @@ const Tasks = () => {
       />
 
       {canManage && (
-        <TaskDialog open={dialog.open} onOpenChange={(o) => !o && setDialog({ open: false, task: null })} task={dialog.task} onSave={save} />
+        <TaskEditor open={dialog.open} task={dialog.task} nextColorIndex={personal.length % 12} onClose={() => setDialog({ open: false, task: null })} onSave={save} />
       )}
 
       <AlertDialog open={!!confirmDelete} onOpenChange={(o) => !o && setConfirmDelete(null)}>

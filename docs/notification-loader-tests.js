@@ -35,7 +35,7 @@ async function open(initial, onRequest, w = 1280) {
   await page.waitForFunction(() => location.pathname === '/dashboard', { timeout: 30000 });
   await page.goto(BASE + '/tasks', { waitUntil: 'networkidle2' });
   await page.waitForFunction(() => { const b = [...document.querySelectorAll('header button')].find((x) => /Add task/.test(x.innerText)); return b && !b.disabled; }, { timeout: 40000 });
-  await clickBtn(page, 'Add task', 'header button'); await page.waitForSelector('[role=dialog]', { timeout: 30000 }); await sleep(1200);
+  await clickBtn(page, 'Add task', 'header button'); await page.waitForSelector('#te-title', { timeout: 30000 }); await sleep(1200);
   return { browser, page, errors };
 }
 const dlgText = (p) => p.evaluate(() => document.querySelector('[role=dialog]')?.innerText ?? '');
@@ -64,19 +64,18 @@ const pickerOpen = (p) => p.evaluate(() => !!document.querySelector('[role=grid]
     await browser.close();
   }
 
+  const remDisabled = (p) => p.$eval('#te-rem', (e) => e.disabled);
+  const panel = (p) => p.evaluate(() => document.querySelector('[role=dialog]')?.innerText ?? '');
+
   /* ---- A: permanently blocked ---- */
   {
     const { browser, page, errors } = await open('denied', null);
-    const t = await dlgText(page);
+    const t = await panel(page);
     ok('Blocked: explains notifications are blocked and how to turn them on', /Notifications are blocked/.test(t) && /Site settings|Permissions|address bar/i.test(t) && /Check again/.test(t));
-    const b = await reminderBtn(page);
-    ok('Blocked: "Set a reminder" is disabled and no picker opens', b && b.disabled && !(await pickerOpen(page)));
+    ok('Blocked: the reminder field is disabled', await remDisabled(page));
     await page.screenshot({ path: path.join(SHOTS, 'reminder-blocked.png') });
-    // user turns it on in browser settings, then presses Check again
     await page.evaluate(() => window.__setPerm('granted')); await clickBtn(page, 'Check again'); await sleep(800);
-    const b2 = await reminderBtn(page);
-    ok('Blocked -> allowed in settings: notice disappears and the reminder button works after "Check again"', b2 && !b2.disabled && !/blocked/i.test(await dlgText(page)));
-    await clickBtn(page, 'Settings', 'aside a').catch(() => {});
+    ok('Blocked -> allowed in settings: notice disappears and the reminder field works after "Check again"', !(await remDisabled(page)) && !/blocked/i.test(await panel(page)));
     ok('Blocked: no page errors', errors.length === 0, errors.join(' | '));
     await browser.close();
   }
@@ -84,19 +83,19 @@ const pickerOpen = (p) => p.evaluate(() => !!document.querySelector('[role=grid]
   /* ---- B: not asked yet, user denies the prompt ---- */
   {
     const { browser, page } = await open('default', 'denied');
-    ok('Undecided: shows a short explanation and an Allow button', /Reminders need notification permission/.test(await dlgText(page)) && /Allow notifications/.test(await dlgText(page)));
+    ok('Undecided: shows a short explanation and an Allow button, field locked', /Reminders need notification permission/.test(await panel(page)) && /Allow notifications/.test(await panel(page)) && await remDisabled(page));
     await page.screenshot({ path: path.join(SHOTS, 'reminder-undecided.png') });
-    await page.evaluate(() => [...document.querySelectorAll('[role=dialog] button')].find((x) => /Set a reminder/.test(x.innerText)).click()); await sleep(900);
+    await clickBtn(page, 'Allow notifications', '[role=dialog] button'); await sleep(900);
     ok('Undecided: browser was asked once', (await page.evaluate(() => window.__asked)) === 1);
-    ok('Denied at the prompt: reminder cannot be set, blocked help is shown', !(await pickerOpen(page)) && /Notifications are blocked/.test(await dlgText(page)));
+    ok('Denied at the prompt: reminder cannot be set, blocked help is shown', await remDisabled(page) && /Notifications are blocked/.test(await panel(page)));
     await browser.close();
   }
 
   /* ---- C: not asked yet, user allows ---- */
   {
     const { browser, page } = await open('default', 'granted');
-    await page.evaluate(() => [...document.querySelectorAll('[role=dialog] button')].find((x) => /Set a reminder/.test(x.innerText)).click()); await sleep(1200);
-    ok('Allowed at the prompt: the date picker opens and the notice is gone', (await pickerOpen(page)) && !/Reminders need notification permission|blocked/.test((await dlgText(page)).replace(/\n/g, ' ')) );
+    await clickBtn(page, 'Allow notifications', '[role=dialog] button'); await sleep(1200);
+    ok('Allowed at the prompt: the reminder field unlocks and the notice is gone', !(await remDisabled(page)) && !/Reminders need notification permission|blocked/.test((await panel(page)).replace(/\n/g, ' ')));
     await page.screenshot({ path: path.join(SHOTS, 'reminder-allowed-picker.png') });
     await browser.close();
   }
@@ -104,11 +103,7 @@ const pickerOpen = (p) => p.evaluate(() => !!document.querySelector('[role=grid]
   /* ---- D: already allowed ---- */
   {
     const { browser, page } = await open('granted', null);
-    console.log('DEBUG D', JSON.stringify(await page.evaluate(() => ({ dlg: !!document.querySelector('[role=dialog]'), txt: (document.querySelector('[role=dialog]')?.innerText || document.body.innerText).slice(0, 200) }))));
-    const asked0 = await page.evaluate(() => window.__asked || 0);
-    await page.evaluate(() => [...document.querySelectorAll('[role=dialog] button')].find((x) => /Set a reminder/.test(x.innerText)).click()); await sleep(1000);
-    console.log('DEBUG D2', JSON.stringify(await page.evaluate(() => ({ btn: [...document.querySelectorAll('[role=dialog] button')].filter((x) => /reminder/i.test(x.innerText)).map((b) => b.innerText + ':' + b.disabled), ps: [...document.querySelectorAll('[role=dialog]')].length, grid: document.querySelectorAll('[role=grid]').length, rdp: document.querySelectorAll('.rdp').length, tbl: document.querySelectorAll('table').length }))));
-    ok('Already allowed: picker opens straight away, no extra prompt', (await pickerOpen(page)) && ((await page.evaluate(() => window.__asked || 0)) === asked0));
+    ok('Already allowed: reminder field is usable straight away, no prompt', !(await remDisabled(page)) && ((await page.evaluate(() => window.__asked || 0)) === 0));
     await browser.close();
   }
 

@@ -115,3 +115,19 @@ The reminder functions use `user.fcmToken || user.webFcmToken`. A user who has t
 
 ### Dev-only fix
 `vite.config.ts` pre-bundles the Tiptap extensions and Lottie so the dev server does not re-optimise mid-session (this caused several false test failures). No effect on production builds.
+
+
+## Reliability pack (second follow-up)
+
+**Done in the web app (ready to ship)**
+- **Landing-page tasks are no longer lost.** What a visitor types into the landing demo is kept on the device (3 days) and, after sign-up or sign-in, offered at the top of Tasks and the Dashboard ("You typed 2 tasks on the website", Add / Dismiss). Nothing is added without a click, relative dates ("tomorrow") are worked out from when it was typed, and reminders are only kept when notifications are allowed. On the Free plan (no task creation on the web) the offer explains the tasks can be added in the Android app and "About Pro" opens the gate; it never silently adds or drops them.
+- **Quick add bar** on Tasks (Pro): type "Pay rent every 1st at 9am urgent", see a live preview (date, repeat, priority, whether a reminder will be set), press Enter. Several tasks with ";". Free users see a locked bar that opens the Pro explanation. Saved in the same shape the Android app uses (priority index, `isRecurring`, ISO dates, colour index).
+- **Lean task editor** replaces the old 1,300-line dialog on the Tasks page: title, description, due, repeat, priority, reminder (locked with help until notifications are allowed), focus session length, subtasks. It only sends the fields it manages, so **editing a task never erases phone-set fields** (category, colour, tags, group; verified). The old dialog remains only for the hidden group pages.
+
+**Done in Cloud Functions, NOT deployed (needs your approval)**
+- `reminders/reminderEngine.ts`: a reminder the user set on a task is now delivered to **every registered device** (phone token and browser token), not just the first (`utils/pushTokens.ts`, 4 tests). Semantics: sent if at least one device receives it (no retry, so no duplicate on the one that did); all tokens dead = skipped; otherwise retried as before. The daily digest, recurring summary and milestone pushes were deliberately **not** changed: sending those to more devices would only add notifications. Type-check passes; it has not been run against real FCM. Deploy with `firebase deploy --only functions:<reminder function>` after review.
+
+**Not done in this pack (need your decision or production changes)**
+- Server-side enforcement of Free limits (needs callable functions + mobile changes), email verification at sign-up, and the in-app password-reset page (needs a Firebase console action-URL change).
+
+**Tests:** 27 unit (new: capture mapping, pending capture), 21 browser tests (`docs/reliability-tests.js`), notification tests updated for the new editor, all earlier suites re-run and passing (18 emulator/rules, 33 Free/Pro, 24 Focus, 11 notifications/loader); production build passes.

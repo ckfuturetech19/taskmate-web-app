@@ -12,6 +12,7 @@ import { FREE_LIMITS } from '@/lib/entitlements';
 import { safeIsPast, safeIsToday, safeParseDate } from '@/lib/dateUtils';
 import { extractTextFromHtml } from '@/lib/htmlUtils';
 import { cn } from '@/lib/utils';
+import PendingCapturePanel from '@/components/tasks/PendingCapturePanel';
 import type { Task } from '@/types/task';
 
 const greeting = (d: Date) => (d.getHours() < 12 ? 'Good morning' : d.getHours() < 18 ? 'Good afternoon' : 'Good evening');
@@ -80,6 +81,7 @@ const Dashboard = () => {
         </div>
 
         {tasksOffline && <OfflineNotice />}
+        <PendingCapturePanel />
 
         {isNew ? (
           <Panel>

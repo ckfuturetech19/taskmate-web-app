@@ -1,3 +1,4 @@
+import { savePendingCapture } from '@/lib/pendingCapture';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Mic, MicOff, CalendarDays, Repeat, Bell, Flag, Check, ArrowRight, Sparkles } from 'lucide-react';
@@ -97,7 +98,7 @@ export default function HeroCapture() {
 
   const handleAdd = () => {
     try {
-      sessionStorage.setItem('taskmate_pending_capture', text.trim());
+      savePendingCapture(text);
     } catch {
       /* storage unavailable: continue anyway */
     }
