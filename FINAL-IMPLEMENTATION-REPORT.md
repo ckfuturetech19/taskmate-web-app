@@ -131,3 +131,31 @@ The reminder functions use `user.fcmToken || user.webFcmToken`. A user who has t
 - Server-side enforcement of Free limits (needs callable functions + mobile changes), email verification at sign-up, and the in-app password-reset page (needs a Firebase console action-URL change).
 
 **Tests:** 27 unit (new: capture mapping, pending capture), 21 browser tests (`docs/reliability-tests.js`), notification tests updated for the new editor, all earlier suites re-run and passing (18 emulator/rules, 33 Free/Pro, 24 Focus, 11 notifications/loader); production build passes.
+
+
+## Groups (third follow-up): same documents on web and phone
+
+**What was wrong:** the web's group, team and shared-task code was a disabled stub (empty lists), so groups never appeared and group tasks were invisible. It was hidden from the sidebar rather than rebuilt.
+
+**Built** (`data/groupsRepo.ts`, `hooks/useGroups.ts`, `pages/Groups.tsx`, `pages/GroupDetail.tsx`, Tasks "Group tasks" tab, Groups in the sidebar). Everything reads and writes the **same Firestore documents as the Android app** (`groups/{id}`, `members/{uid}`, `tasks/{id}`, `joinCode`, soft delete), live, so a change on either side shows on the other:
+- Groups list (owner or member badge), create group (8-character invite code, max 5 owned, as on the phone), join with code (through the existing `joinGroupWithCode` Cloud Function), leave, delete (owner), copy the invite code.
+- Group page: shared tasks (to do / completed), members with **real names, role and joined date**, "(you)" on yours.
+- Tasks page: **My tasks | Group tasks** switch; group tasks carry the group name and use the same editor, complete and delete as personal tasks (routed to the group's collection).
+- Free vs Pro (same policy as personal tasks): Free sees groups, members and shared tasks read-only; creating or joining groups, leaving/deleting and every change to shared tasks are Pro, with the upgrade gate. This is a decision you can flip.
+
+**Real names and joined dates**
+- Joined date was already stored; now shown. Names are private: user documents cannot be read by other users (same on the phone, which shows "Member"). So each member's name is now stored on their own membership record: the owner's name is written when the web creates a group; the join function writes the joiner's name; and a member's own name is saved automatically the first time they open the group on the web.
+- Existing members who have not opened the group on the web keep showing "Member" until they do (or until a one-time backfill).
+
+**Findings in the existing backend (from reading the code and testing the real function)**
+1. Creating a group with its owner record in one batch, which is what the Android app's Firestore code does, is **denied by the deployed rules** (the member rule checks the group owner before the group exists). Tested.
+2. Users cannot find groups they **joined**: reading memberships across groups is admin-only, and the phone only lists groups it owns. Your account saw it work only because you are an admin.
+3. `joinGroupWithCode` crashed inside the local Functions emulator because the emulator's admin stub drops `Timestamp`. I switched `config/firebase.ts` to the modular `Timestamp`/`FieldValue` (same classes) so it runs in the emulator and in production.
+
+**Proposed changes, NOT deployed (need your approval)** in `taskmate/`:
+- `firestore.rules`: (a) a user may read **only their own** membership records; (b) the creator may add themselves as OWNER in the same batch that creates the group (`getAfter`); (c) a member may set **only** `displayName` (max 80 chars) on their own member record. All three have positive and negative emulator tests (38 rules/data tests).
+- `functions/src/modules/groups/groupOperations.ts` + `config/firebase.ts`: the join function stores `displayName` and `id` on the new member record (and backfills a missing name on a repeat call). Tested against the **real function in the Functions emulator**: bad code gives a clean not-found, a valid code (lower or upper case) joins, repeating is harmless.
+
+**Until the rules are deployed** the web shows the groups you own and says so; "Join with code" works (it goes through the function); saving your own name and listing joined groups are simply skipped.
+
+**Tests:** 38 emulator/rules/data tests (`groups.emu.test.ts`, 23 new), 26 browser tests (`docs/groups-tests.js`: second Pro user joins through the real function, owner and Free views, tasks both ways), all earlier suites re-run and passing (27 unit, 33, 24, 21, 11).

@@ -9,6 +9,9 @@ import { useGroupTasks } from '@/hooks/useGroupTasks';
 import { useTaskOperations } from '@/hooks/useTaskOperations';
 import { useRecurrence } from '@/hooks/useRecurrence';
 import { deduplicateTasks } from '@/lib/taskUtils';
+import { useMyGroups } from '@/hooks/useGroups';
+import * as groupsRepo from '@/data/groupsRepo';
+import { db } from '@/lib/firebase';
 
 interface Category {
   id: string;
@@ -59,7 +62,8 @@ export const useTaskContext = () => {
 
 export const TaskProvider = ({ children }: { children: ReactNode }) => {
   const { user } = useAuth();
-  const [groups, setGroups] = useState<Group[]>([]);
+  const { groups: myGroups } = useMyGroups();
+  const groups = useMemo<Group[]>(() => myGroups.map((g) => ({ id: g.id, name: g.name, description: g.description, inviteCode: g.joinCode, code: g.joinCode, ownerId: g.ownerId, members: [], createdAt: g.createdAt })), [myGroups]);
   const [categories, setCategories] = useState<Category[]>(DEFAULT_CATEGORIES);
 
   const { tasks: personalTasks, isLoading: tasksLoading, isOffline: tasksOffline, error: tasksError, refresh: refreshPersonal } = useTaskData(user?.id || null);
@@ -74,28 +78,6 @@ export const TaskProvider = ({ children }: { children: ReactNode }) => {
     return deduplicateTasks(all.filter(t => t && !t.isDeleted));
   }, [personalTasks, groupTasks]);
 
-  const fetchGroups = useCallback(async () => {
-    if (!user) return;
-    setGroups([]);
-
-    // [LEGACY API - COMMENTED OUT FOR FIREBASE MIGRATION]
-    // try {
-    //   const response = await api.get('/groups');
-    //   const data = response.data;
-    //   const groupsList = Array.isArray(data)
-    //     ? data
-    //     : (data && typeof data === 'object' && 'groups' in data && Array.isArray((data as any).groups))
-    //       ? (data as any).groups
-    //       : (data && typeof data === 'object' && 'data' in data && Array.isArray((data as any).data))
-    //         ? (data as any).data
-    //         : [];
-    //   setGroups(groupsList);
-    // } catch (error) {
-    //   console.error('Error fetching groups:', error);
-    //   setGroups([]);
-    // }
-  }, [user]);
-
   const fetchCategories = useCallback(async () => {
     setCategories(DEFAULT_CATEGORIES);
 
@@ -109,8 +91,8 @@ export const TaskProvider = ({ children }: { children: ReactNode }) => {
   }, []);
 
   const refreshData = useCallback(async () => {
-    await Promise.all([fetchGroups(), fetchCategories(), refreshPersonal()]);
-  }, [fetchGroups, fetchCategories, refreshPersonal]);
+    await Promise.all([fetchCategories(), refreshPersonal()]);
+  }, [fetchCategories, refreshPersonal]);
 
   useEffect(() => {
     if (user) {
@@ -126,27 +108,39 @@ export const TaskProvider = ({ children }: { children: ReactNode }) => {
       //   socketService.off('categories-updated', fetchCategories);
       // };
     }
-  }, [user, refreshData, fetchGroups, fetchCategories]);
+  }, [user, refreshData, fetchCategories]);
+
+  const ctx = () => ({ db, uid: user!.id });
 
   const addTask = async (taskData: any) => {
+    if (taskData.groupId) {
+      await groupsRepo.createGroupTask(ctx(), taskData.groupId, taskData);
+      return;
+    }
     await addTaskOp(taskData);
     await refreshPersonal();
   };
 
   const updateTask = async (id: string, updates: Partial<Task>) => {
     const task = tasks.find(t => t.id === id);
-    if (task) {
-      await updateTaskOp(id, updates, task);
-      await refreshPersonal();
+    if (!task) return;
+    if (task.groupId) {
+      await groupsRepo.updateGroupTask(ctx(), task.groupId, id, updates);
+      return;
     }
+    await updateTaskOp(id, updates, task);
+    await refreshPersonal();
   };
 
   const deleteTask = async (id: string) => {
     const task = tasks.find(t => t.id === id);
-    if (task) {
-      await deleteTaskOp(task);
-      await refreshPersonal();
+    if (!task) return;
+    if (task.groupId) {
+      await groupsRepo.deleteGroupTask(ctx(), task.groupId, id);
+      return;
     }
+    await deleteTaskOp(task);
+    await refreshPersonal();
   };
 
   const toggleTaskComplete = async (id: string) => {
@@ -160,31 +154,18 @@ export const TaskProvider = ({ children }: { children: ReactNode }) => {
     await updateTask(id, updates);
   };
 
-  const createGroup = async (_name: string): Promise<Group> => {
-    // [LEGACY API - COMMENTED OUT FOR FIREBASE MIGRATION]
-    // const response = await api.post('/groups', { name });
-    // await fetchGroups();
-    // return response.data;
-    throw new Error('Groups backend API is disabled during Firebase migration.');
+  const createGroup = async (name: string): Promise<Group> => {
+    const id = await groupsRepo.createGroup(ctx(), { name }, myGroups.filter((g) => g.ownerId === user!.id).length);
+    return { id, name, inviteCode: '', ownerId: user!.id, members: [], createdAt: new Date().toISOString() };
   };
 
-  const joinGroup = async (_inviteCode: string): Promise<boolean> => {
-    // [LEGACY API - COMMENTED OUT FOR FIREBASE MIGRATION]
-    // try {
-    //   await api.post('/groups/join', { inviteCode });
-    //   await fetchGroups();
-    //   return true;
-    // } catch (error) {
-    //   console.error('Error joining group:', error);
-    //   return false;
-    // }
-    return false;
+  const joinGroup = async (inviteCode: string): Promise<boolean> => {
+    await groupsRepo.joinGroup(ctx(), inviteCode);
+    return true;
   };
 
-  const leaveGroup = async (_groupId: string): Promise<void> => {
-    // [LEGACY API - COMMENTED OUT FOR FIREBASE MIGRATION]
-    // await api.post(`/groups/${groupId}/leave`);
-    // await fetchGroups();
+  const leaveGroup = async (groupId: string): Promise<void> => {
+    await groupsRepo.leaveGroup(ctx(), groupId);
   };
 
   const getGroupTasks = (groupId: string) => tasks.filter(t => t.groupId === groupId);

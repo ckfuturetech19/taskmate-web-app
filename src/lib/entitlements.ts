@@ -49,7 +49,8 @@ export type RestrictedAction =
   | 'task.delete'
   | 'task.subtask'
   | 'note.create'
-  | 'milestone.create';
+  | 'milestone.create'
+  | 'group.manage';
 
 /** Usage counts the limit checks need. */
 export interface Usage {

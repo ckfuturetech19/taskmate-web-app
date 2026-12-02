@@ -22,6 +22,9 @@ Plan states: **Pro** = `isPro === true`. **Free** = user document exists and `is
 | View milestones and progress | Yes | Yes | Yes | Rules | Yes |
 | Create milestone | **1 total**, 2nd blocked | Unlimited | No | Data layer + UI | Yes, incl. 4 parallel creates |
 | Edit / delete own milestones, toggle reminders | Yes | Yes | Yes | Rules (owner) | Yes |
+| View groups, members, shared tasks | Yes | Yes | Yes | Rules (member read) | Yes |
+| Create / join / leave / delete group | **No** (gate) | Yes | No | Data layer + UI | Yes |
+| Create, edit, complete, delete shared tasks | **No** | Yes | No | Data layer + UI (same actions as personal tasks) | Yes |
 | Insights (computed from your tasks) | Yes | Yes | Yes | n/a | Yes |
 | Focus: Clock and Stopwatch | Yes (no data written) | Yes | Yes | n/a | Yes |
 | Focus: **Task Pomodoro** (linked to a task, writes its focus state) | **Locked** (explanation + Pro gate) | Yes | No | UI lock + data layer (`task.update`, server-verified) | Yes |

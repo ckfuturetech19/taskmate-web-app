@@ -10,6 +10,7 @@ export type GateRequest =
   | { kind: 'task'; action: 'create' | 'edit' | 'complete' | 'delete' | 'subtask' }
   | { kind: 'note-limit'; used: number; limit: number }
   | { kind: 'milestone-limit'; used: number; limit: number }
+  | { kind: 'group' }
   | { kind: 'unverified' }
   | { kind: 'feature'; name: string; description: string };
 
@@ -69,6 +70,15 @@ function contentFor(req: GateRequest): GateContent {
         body: `The Free plan includes ${req.limit} milestone. Your existing milestone stays available. Upgrade to Pro for unlimited milestones.`,
         usage: { used: req.used, limit: req.limit, unit: 'milestone' },
         showBenefits: true,
+        icon: 'pro',
+      };
+    case 'group':
+      return {
+        eyebrow: 'Pro feature',
+        title: 'Managing groups on the web is part of Pro',
+        body: 'You can see your groups, members and shared tasks here. Creating or joining groups and changing shared tasks from the web is included with Pro.',
+        showBenefits: true,
+        mobileHint: 'You can keep creating and joining groups in the TaskMate Android app on the Free plan.',
         icon: 'pro',
       };
     case 'unverified':
@@ -215,6 +225,7 @@ export const UpgradeGateProvider = ({ children }: { children: ReactNode }) => {
     if (d.reason === 'unverified') return setRequest({ kind: 'unverified' });
     if (action === 'note.create') return setRequest({ kind: 'note-limit', used: d.used ?? 0, limit: d.limit ?? 2 });
     if (action === 'milestone.create') return setRequest({ kind: 'milestone-limit', used: d.used ?? 0, limit: d.limit ?? 1 });
+    if (action === 'group.manage') return setRequest({ kind: 'group' });
     const r = requestFromAction(action);
     if (r) setRequest(r);
   }, []);

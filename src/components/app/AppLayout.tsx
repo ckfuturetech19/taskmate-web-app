@@ -14,6 +14,7 @@ import {
   Sun,
   Target,
   Timer,
+  Users,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTheme } from '@/contexts/ThemeContext';
@@ -30,6 +31,7 @@ import { cn } from '@/lib/utils';
 const NAV = [
   { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { to: '/tasks', label: 'Tasks', icon: CheckSquare },
+  { to: '/groups', label: 'Groups', icon: Users },
   { to: '/notes', label: 'Notes', icon: FileText },
   { to: '/milestones', label: 'Milestones', icon: Target },
   { to: '/clock', label: 'Focus', icon: Timer },

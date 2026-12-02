@@ -30,6 +30,7 @@ await env.clearFirestore();
 
 const free = await account('free@taskmate.test', 'Free Tester');
 const pro = await account('pro@taskmate.test', 'Pro Tester');
+const member = await account('member@taskmate.test', 'Member Tester');
 await env.withSecurityRulesDisabled(async (ctx) => {
   const db = ctx.firestore();
   const day = 86400000;
@@ -48,6 +49,7 @@ await env.withSecurityRulesDisabled(async (ctx) => {
       await setDoc(doc(collection(db, 'users', uid, 'tasks')), { ...t, userId: uid, isDeleted: false, isCompleted: !!t.isCompleted, createdAt: new Date(Date.now() - (i + 1) * 3600000), updatedAt: new Date() });
     }
   }
+  await setDoc(doc(db, 'users', member), { email: 'member@taskmate.test', displayName: 'Member Tester', isPro: true, proEndDate: new Date(Date.now() + 200 * day) });
   // Free user already has 1 note and 1 milestone (from the phone) to show usage
   await setDoc(doc(collection(db, 'notes')), { ownerId: free, title: 'Trip checklist', content: 'Passport\nTickets\nCharger', isArchived: false, isPinned: false, isGroup: false, createdAt: new Date(), updatedAt: new Date() });
   await setDoc(doc(collection(db, 'users', free, 'milestones')), { userId: free, title: 'Started at the gym', type: 'fitness', startDate: iso(-60), endDate: iso(40), notificationEnabled: true, intervalType: 'monthly', isActive: true, isDeleted: false, createdAt: new Date(), updatedAt: new Date() });

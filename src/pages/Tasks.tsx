@@ -4,6 +4,7 @@ import AppLayout from '@/components/app/AppLayout';
 import TaskEditor from '@/components/tasks/TaskEditor';
 import QuickAdd from '@/components/tasks/QuickAdd';
 import PendingCapturePanel from '@/components/tasks/PendingCapturePanel';
+import { Link } from 'react-router-dom';
 import { useNotificationPermission } from '@/hooks/useNotificationPermission';
 import { EmptyState, ErrorNotice, OfflineNotice, Panel, SkeletonRows, btnPrimary, btnSecondary, formatDue, inputCls, PRIORITY_STYLE } from '@/components/app/kit';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
@@ -33,7 +34,7 @@ const subtaskProgress = (t: Task) => {
 
 /* -------------------------------------------------------------------- row */
 
-const TaskRow = ({ task, canManage, onOpen, onToggle }: { task: Task; canManage: boolean; onOpen: () => void; onToggle: () => void }) => {
+const TaskRow = ({ task, canManage, onOpen, onToggle, groupName }: { task: Task; canManage: boolean; onOpen: () => void; onToggle: () => void; groupName?: string }) => {
   const due = formatDue(task.dueDate);
   const sub = subtaskProgress(task);
   const state = dueState(task);
@@ -62,6 +63,7 @@ const TaskRow = ({ task, canManage, onOpen, onToggle }: { task: Task; canManage:
           <span className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[13px] text-slate-500 dark:text-slate-400">
             <span className="sr-only">{done ? 'Completed.' : 'Pending.'}</span>
             {due && <span className={cn(!done && state === 'overdue' && 'font-medium text-red-600 dark:text-red-400', !done && state === 'today' && 'font-medium text-[#7a54b8] dark:text-[#b79cff]')}>{!done && state === 'overdue' ? `Overdue · ${due}` : due}</span>}
+            {groupName && <span className="rounded bg-slate-100 px-1.5 text-xs font-medium text-slate-600 dark:bg-white/10 dark:text-slate-300">{groupName}</span>}
             {sub && <span>{sub} subtasks</span>}
             {task.recurrenceType && task.recurrenceType !== 'none' && (
               <span className="inline-flex items-center gap-1"><Repeat className="h-3 w-3" aria-hidden="true" />{task.recurrenceType}</span>
@@ -156,12 +158,13 @@ const FILTERS: Array<{ id: Filter; label: string }> = [
 ];
 
 const Tasks = () => {
-  const { tasks, tasksLoading, tasksOffline, tasksError, getPersonalTasks, addTask, updateTask, deleteTask, toggleTaskComplete } = useTaskContext();
+  const { tasks, groups, tasksLoading, tasksOffline, tasksError, getPersonalTasks, addTask, updateTask, deleteTask, toggleTaskComplete } = useTaskContext();
   const { entitlement, can, loading: planLoading } = useEntitlement();
   const { gateFor, handleError, openGate } = useUpgradeGate();
   const canManage = entitlement.isPro;
   const notif = useNotificationPermission();
 
+  const [scope, setScope] = useState<'mine' | 'groups'>('mine');
   const [filter, setFilter] = useState<Filter>('all');
   const [q, setQ] = useState('');
   const [openId, setOpenId] = useState<string | null>(null);
@@ -171,7 +174,8 @@ const Tasks = () => {
     try { return sessionStorage.getItem('tm_free_tasks_note') === '1'; } catch { return false; }
   });
 
-  const personal = useMemo(() => getPersonalTasks(), [getPersonalTasks, tasks]); // eslint-disable-line react-hooks/exhaustive-deps
+  const personal = useMemo(() => (scope === 'mine' ? getPersonalTasks() : tasks.filter((t) => t.groupId)), [scope, getPersonalTasks, tasks]); // eslint-disable-line react-hooks/exhaustive-deps
+  const groupName = (t: Task) => (scope === 'groups' ? groups.find((g) => g.id === t.groupId)?.name : undefined);
   const opened = personal.find((t) => t.id === openId) ?? null;
 
   const counts = useMemo(() => {
@@ -246,12 +250,19 @@ const Tasks = () => {
     </button>
   );
 
+  const groupsBtn = <Link to="/groups" className={btnSecondary}>Manage groups</Link>;
+
   return (
-    <AppLayout title="Tasks" actions={addBtn}>
+    <AppLayout title="Tasks" actions={scope === 'mine' ? addBtn : groupsBtn}>
       <div className="space-y-4">
         {tasksOffline && <OfflineNotice />}
-        <PendingCapturePanel />
-        <QuickAdd canManage={canManage} allowReminder={notif.state === 'granted'} nextColorIndex={personal.length % 12} onLocked={() => gateFor('task.create', { reason: entitlement.isUnverified ? 'unverified' : 'pro-only' })} onAdd={quickAdd} />
+        <div role="tablist" aria-label="Whose tasks" className="inline-flex rounded-lg border border-slate-200 p-0.5 dark:border-white/10">
+          {(['mine', 'groups'] as const).map((k) => (
+            <button key={k} role="tab" aria-selected={scope === k} onClick={() => { setScope(k); setFilter('all'); setOpenId(null); }} className={cn('h-8 rounded-md px-3 text-sm font-medium transition-colors', scope === k ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/5')}>{k === 'mine' ? 'My tasks' : 'Group tasks'}</button>
+          ))}
+        </div>
+        {scope === 'mine' && <PendingCapturePanel />}
+        {scope === 'mine' && <QuickAdd canManage={canManage} allowReminder={notif.state === 'granted'} nextColorIndex={personal.length % 12} onLocked={() => gateFor('task.create', { reason: entitlement.isUnverified ? 'unverified' : 'pro-only' })} onAdd={quickAdd} />}
         {!canManage && !entitlement.isUnverified && !noteDismissed && (
           <div className="flex items-start gap-3 rounded-lg border border-slate-200 bg-white px-4 py-3 text-[13px] leading-relaxed text-slate-600 dark:border-white/10 dark:bg-[#12121a] dark:text-slate-400">
             <p className="flex-1">
@@ -308,7 +319,7 @@ const Tasks = () => {
                 <Panel>
                   <ul>
                     {s.items.map((t) => (
-                      <TaskRow key={t.id} task={t} canManage={canManage} onOpen={() => setOpenId(t.id!)} onToggle={() => run(() => toggleTaskComplete(t.id!), 'Could not update the task')} />
+                      <TaskRow key={t.id} task={t} groupName={groupName(t)} canManage={canManage} onOpen={() => setOpenId(t.id!)} onToggle={() => run(() => toggleTaskComplete(t.id!), 'Could not update the task')} />
                     ))}
                   </ul>
                 </Panel>
