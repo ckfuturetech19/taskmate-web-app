@@ -1,215 +1,84 @@
-import { useNavigate } from 'react-router-dom';
-import { Check, X, Smartphone } from 'lucide-react';
-import { motion } from 'framer-motion';
+import { Check, Minus } from 'lucide-react';
+import { Container, Section, SectionHead, Reveal, btnPrimary, card, LINKS } from './primitives';
 
-const PricingSection = () => {
-  const navigate = useNavigate();
+type Cell = string | boolean;
+const ROWS: Array<{ label: string; free: Cell; pro: Cell }> = [
+  { label: 'Tasks, reminders and repeating tasks', free: true, pro: true },
+  { label: 'Subtasks, priorities and categories', free: true, pro: true },
+  { label: 'Focus timer and analytics', free: true, pro: true },
+  { label: 'Life milestones', free: '1', pro: 'Unlimited' },
+  { label: 'Notes', free: '2', pro: 'Unlimited' },
+  { label: 'AI Coach chats', free: 'Limited', pro: 'Unlimited' },
+  { label: 'Premium themes', free: false, pro: true },
+  { label: 'Ads in the Android app', free: 'Shown', pro: 'None' },
+];
 
-  const plans = [
-    {
-      name: 'Free Forever',
-      badge: 'Free Access',
-      description: 'Perfect for individuals getting started with AI productivity on web.',
-      features: [
-        { text: 'Basic AI Suggestions', available: true },
-        { text: 'Up to 50 tasks/day', available: true },
-        { text: 'Advanced Voice Support', available: false },
-        { text: 'Team Workspaces', available: false },
-      ],
-      cta: 'Start Free on Web',
-      isPaid: false,
-      recommended: false,
-    },
-    {
-      name: 'Monthly Pro',
-      badge: 'Monthly Subscription',
-      description: 'Unlock full AI capabilities and notifications inside our mobile app.',
-      features: [
-        { text: 'Unlimited AI Tasks', available: true },
-        { text: 'Full Voice Capture', available: true },
-        { text: 'Focus Mode Pro', available: true },
-        { text: 'Priority Node Support', available: true },
-      ],
-      cta: 'Download Android App',
-      isPaid: true,
-      recommended: false,
-    },
-    {
-      name: 'Yearly Pro',
-      badge: 'Annual Subscription',
-      description: 'Our most popular subscription plan with maximum annual billing savings.',
-      features: [
-        { text: 'Everything in Monthly Pro', available: true },
-        { text: 'Premium Themes & Widgets', available: true },
-        { text: 'Save over 30% annually', available: true },
-        { text: 'Priority Node Support', available: true },
-      ],
-      cta: 'Download Android App',
-      isPaid: true,
-      recommended: true,
-    },
-    {
-      name: 'One-Time Pro',
-      badge: 'Lifetime Purchase',
-      description: 'Get lifetime access to all premium Pro features with a single payment.',
-      features: [
-        { text: 'Everything in Pro Forever', available: true },
-        { text: 'Lifetime Future Updates', available: true },
-        { text: 'No recurring bills', available: true },
-        { text: 'Priority Node Support', available: true },
-      ],
-      cta: 'Download Android App',
-      isPaid: true,
-      recommended: false,
-    },
-  ];
-
-  const containerVariants = {
-    hidden: {},
-    visible: {
-      transition: {
-        staggerChildren: 0.1,
-      },
-    },
-  };
-
-  const itemVariants = {
-    hidden: { opacity: 0, y: 40, rotateX: 12, scale: 0.96 },
-    visible: {
-      opacity: 1,
-      y: 0,
-      rotateX: 0,
-      scale: 1,
-      transition: {
-        type: 'spring',
-        stiffness: 80,
-        damping: 18,
-      },
-    },
-  };
-
-  const handleUpgradeClick = (isPaid: boolean) => {
-    if (isPaid) {
-      window.open('https://play.google.com/store/apps/details?id=com.ckfuturetech.taskmate', '_blank');
-    } else {
-      navigate('/auth');
-    }
-  };
-
-  return (
-    <section id="pricing" className="py-24 bg-white dark:bg-[#05020c]">
-      <div className="container mx-auto px-6 text-center max-w-7xl">
-        <motion.h2 
-          initial={{ opacity: 0, y: 20 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true }}
-          transition={{ duration: 0.6 }}
-          className="text-3xl sm:text-4xl font-extrabold mb-4 text-slate-900 dark:text-white uppercase tracking-tight"
-        >
-          Simple, straightforward pricing
-        </motion.h2>
-        
-        <motion.p 
-          initial={{ opacity: 0, y: 20 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true }}
-          transition={{ duration: 0.6, delay: 0.1 }}
-          className="text-slate-500 dark:text-slate-400 text-xs sm:text-sm max-w-2xl mx-auto mb-16"
-        >
-          Check out our options below. Sign up for free on web, or install our mobile app to view regional pricing rates and subscribe.
-        </motion.p>
-
-        {/* Pricing Cards Grid (4 columns) */}
-        <motion.div 
-          variants={containerVariants}
-          initial="hidden"
-          whileInView="visible"
-          viewport={{ once: true, margin: "-100px" }}
-          style={{ perspective: 1000 }}
-          className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 max-w-7xl mx-auto items-stretch"
-        >
-          {plans.map((plan, i) => {
-            return (
-              <motion.div 
-                key={i} 
-                variants={itemVariants}
-                whileHover={{ y: -6, scale: plan.recommended ? 1.03 : 1.01 }}
-                className={`pricing-card bg-white/60 dark:bg-slate-950/40 border rounded-3xl text-left flex flex-col justify-between transition-all duration-300 relative ${
-                  plan.recommended 
-                    ? 'border-2 border-[#8B65C8] p-6 relative z-10' 
-                    : 'border-slate-200 dark:border-white/5 p-6'
-                }`}
-              >
-                {plan.recommended && (
-                  <motion.div 
-                    initial={{ y: -5, opacity: 0 }}
-                    animate={{ y: 0, opacity: 1 }}
-                    transition={{ delay: 0.5 }}
-                    className="absolute -top-3 left-1/2 -translate-x-1/2 px-4 py-1 bg-gradient-to-r from-[#F0607A] to-[#8B65C8] rounded-full text-[9px] font-black text-white uppercase tracking-widest shadow-sm"
-                  >
-                    Recommended
-                  </motion.div>
-                )}
-                
-                <div>
-                  <h3 className="text-base font-bold mb-3 text-slate-900 dark:text-white">{plan.name}</h3>
-                  
-                  {/* Plan Badge (Subscription Type) */}
-                  <div className="mb-5">
-                    <span className="inline-block text-[9px] font-black uppercase tracking-widest text-[#8B65C8] dark:text-[#C4B8E8] bg-[#8B65C8]/10 px-2.5 py-1 rounded-md border border-[#8B65C8]/15">
-                      {plan.badge}
-                    </span>
-                  </div>
-                  
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mb-6 leading-relaxed min-h-[40px]">
-                    {plan.description}
-                  </p>
-                  
-                  <div className="border-t border-slate-100 dark:border-white/5 pt-5 space-y-3.5 mb-8">
-                    {plan.features.map((feature, j) => (
-                      <div key={j} className={`flex items-center gap-3 text-xs ${!feature.available ? 'opacity-30' : ''}`}>
-                        {feature.available ? (
-                          <Check className="w-3.5 h-3.5 text-[#8B65C8] shrink-0" />
-                        ) : (
-                          <X className="w-3.5 h-3.5 text-slate-400 dark:text-slate-600 shrink-0" />
-                        )}
-                        <span className="text-slate-600 dark:text-slate-300">{feature.text}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                <div>
-                  <motion.button 
-                    onClick={() => handleUpgradeClick(plan.isPaid)}
-                    whileHover={{ scale: 1.02 }}
-                    whileTap={{ scale: 0.98 }}
-                    className={`w-full py-3 rounded-xl text-[10px] uppercase font-extrabold tracking-widest transition-all cursor-pointer relative overflow-hidden group flex items-center justify-center gap-1.5 ${
-                      plan.recommended 
-                        ? 'bg-gradient-to-r from-[#F0607A] to-[#8B65C8] text-white shadow-sm' 
-                        : 'border border-slate-200 dark:border-white/10 text-slate-800 dark:text-white hover:bg-slate-50 dark:hover:bg-white/5'
-                    }`}
-                  >
-                    {plan.recommended && (
-                      <span className="absolute inset-0 w-full h-full bg-gradient-to-r from-transparent via-white/25 to-transparent -translate-x-full group-hover:animate-shimmer-slide" />
-                    )}
-                    {plan.isPaid && <Smartphone className="w-3.5 h-3.5" />}
-                    {plan.cta}
-                  </motion.button>
-
-                  {plan.isPaid && (
-                    <p className="text-[9px] text-slate-400 dark:text-slate-500 font-semibold text-center mt-2.5 leading-normal">
-                      * Installs directly via Google Play. Subscription details inside.
-                    </p>
-                  )}
-                </div>
-              </motion.div>
-            );
-          })}
-        </motion.div>
-      </div>
-    </section>
+const Value = ({ v }: { v: Cell }) =>
+  v === true ? (
+    <span className="inline-flex"><Check className="h-4 w-4 text-[#4ABFB8]" aria-label="Included" /></span>
+  ) : v === false ? (
+    <span className="inline-flex"><Minus className="h-4 w-4 text-slate-400" aria-label="Not included" /></span>
+  ) : (
+    <span className="text-sm font-medium text-slate-800 dark:text-slate-200">{v}</span>
   );
-};
+
+const PLANS = [
+  { name: 'Monthly', note: 'Flexible, cancel any time' },
+  { name: 'Yearly', note: 'Best value for regular use' },
+  { name: 'Lifetime', note: 'Pay once, keep Pro' },
+];
+
+const PricingSection = () => (
+  <Section id="pricing" className="border-t border-slate-200 dark:border-white/5">
+    <Container>
+      <SectionHead eyebrow="Pricing" title="Free to start. Pro when you need more." lede="Everything you need to stay on top of your day is free. Pro removes the limits." />
+
+      <Reveal>
+        <div className={`${card} overflow-hidden`}>
+          <table className="w-full text-left">
+            <caption className="sr-only">Comparison of the Free and Pro plans</caption>
+            <thead>
+              <tr className="border-b border-slate-200 text-sm dark:border-white/10">
+                <th scope="col" className="p-4 font-medium text-slate-500 dark:text-slate-400 sm:p-5">Feature</th>
+                <th scope="col" className="w-24 p-4 text-center font-semibold text-slate-900 dark:text-white sm:w-36 sm:p-5">Free</th>
+                <th scope="col" className="w-24 bg-[#8B65C8]/[0.07] p-4 text-center font-semibold text-[#6d48b8] dark:text-[#b79cff] sm:w-36 sm:p-5">Pro</th>
+              </tr>
+            </thead>
+            <tbody>
+              {ROWS.map((r) => (
+                <tr key={r.label} className="border-b border-slate-100 last:border-0 dark:border-white/5">
+                  <th scope="row" className="p-4 text-sm font-normal text-slate-700 dark:text-slate-300 sm:p-5">{r.label}</th>
+                  <td className="p-4 text-center sm:p-5"><Value v={r.free} /></td>
+                  <td className="bg-[#8B65C8]/[0.07] p-4 text-center sm:p-5"><Value v={r.pro} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="mt-3 text-[13px] text-slate-500 dark:text-slate-400">Limits shown are those in the Android app.</p>
+      </Reveal>
+
+      <Reveal delay={0.05}>
+        <div className="mt-12">
+          <h3 className="font-display text-xl font-semibold text-slate-900 dark:text-white">Choose how you pay for Pro</h3>
+          <div className="mt-5 grid gap-4 sm:grid-cols-3">
+            {PLANS.map((p) => (
+              <div key={p.name} className="rounded-xl border border-slate-200 p-5 dark:border-white/10">
+                <p className="font-display text-lg font-semibold text-slate-900 dark:text-white">{p.name}</p>
+                <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">{p.note}</p>
+              </div>
+            ))}
+          </div>
+          <p className="mt-4 max-w-2xl text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+            Pro is purchased in the Android app through Google Play. The exact price in your currency is shown at checkout, before you pay.
+          </p>
+          <a href={LINKS.playStore} target="_blank" rel="noopener noreferrer" className={`${btnPrimary} mt-6`}>
+            Get TaskMate on Google Play
+          </a>
+        </div>
+      </Reveal>
+    </Container>
+  </Section>
+);
 
 export default PricingSection;

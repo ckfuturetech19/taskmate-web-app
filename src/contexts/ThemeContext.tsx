@@ -19,16 +19,28 @@ export const useTheme = () => {
 
 export const ThemeProvider = ({ children }: { children: ReactNode }) => {
   const [theme, setTheme] = useState<Theme>(() => {
+    // Server prerender and the hydrating first client render must match, so both start as 'dark'.
+    if (typeof window === 'undefined' || (window as unknown as { __hydrating?: boolean }).__hydrating) return 'dark';
     const saved = localStorage.getItem('taskmate_theme');
     return (saved as Theme) || 'dark'; // Default to dark theme
   });
 
+  // After hydration, pick up the visitor's saved theme (the <html> class was already set before first paint).
+  const [restored, setRestored] = useState(!(typeof window !== 'undefined' && (window as unknown as { __hydrating?: boolean }).__hydrating));
   useEffect(() => {
+    if (restored) return;
+    const saved = localStorage.getItem('taskmate_theme');
+    if (saved === 'light' || saved === 'dark') setTheme(saved);
+    setRestored(true);
+  }, [restored]);
+
+  useEffect(() => {
+    if (!restored) return; // never overwrite the saved theme before it has been read
     const root = window.document.documentElement;
     root.classList.remove('light', 'dark');
     root.classList.add(theme);
     localStorage.setItem('taskmate_theme', theme);
-  }, [theme]);
+  }, [theme, restored]);
 
   const toggleTheme = () => {
     setTheme(prev => prev === 'light' ? 'dark' : 'light');

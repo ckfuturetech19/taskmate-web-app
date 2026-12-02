@@ -1,0 +1,24 @@
+import HeroSection from './HeroSection';
+import UseCasesSection from './UseCasesSection';
+import ProductTour from './ProductTour';
+import HowItWorksSection from './HowItWorksSection';
+import PlatformsSection from './PlatformsSection';
+import PricingSection from './PricingSection';
+import FAQSection from './FAQSection';
+import CTASection from './CTASection';
+
+/** Landing narrative: promise → who it is for → what you get → how → where → price → answers → act. */
+const LandingPage = () => (
+  <div className="text-slate-800 dark:text-slate-200">
+    <HeroSection />
+    <UseCasesSection />
+    <ProductTour />
+    <HowItWorksSection />
+    <PlatformsSection />
+    <PricingSection />
+    <FAQSection />
+    <CTASection />
+  </div>
+);
+
+export default LandingPage;

@@ -13,6 +13,8 @@ interface SEOProps {
   canonicalUrl?: string;
   ogImage?: string;
   ogType?: 'website' | 'article' | 'product';
+  /** Keep a page out of search results (sign-in screens). */
+  noIndex?: boolean;
   includeSoftwareSchema?: boolean;
   includeOrgSchema?: boolean;
   faqList?: FAQItem[];
@@ -21,10 +23,11 @@ interface SEOProps {
 const SEO: React.FC<SEOProps> = ({
   title,
   description,
-  keywords = 'task manager, productivity planner, daily planner, todo app, smart todo, task reminder, taskmate',
+  keywords = 'to-do app, task manager, reminder app, daily planner, recurring tasks, voice to-do, taskmate',
   canonicalUrl,
-  ogImage = 'https://taskmateapp.site/logo.png',
+  ogImage = 'https://taskmateapp.site/og-image.png',
   ogType = 'website',
+  noIndex = false,
   includeSoftwareSchema = false,
   includeOrgSchema = false,
   faqList = [],
@@ -63,6 +66,7 @@ const SEO: React.FC<SEOProps> = ({
     setMetaTag('description', description);
     setMetaTag('keywords', keywords);
     setMetaTag('author', 'TaskMate AI');
+    setMetaTag('robots', noIndex ? 'noindex, follow' : 'index, follow');
 
     // 3. Canonical Link
     setLinkTag('canonical', currentUrl);
@@ -93,12 +97,12 @@ const SEO: React.FC<SEOProps> = ({
         '@id': 'https://taskmateapp.site/#organization',
         'name': 'TaskMate AI',
         'url': 'https://taskmateapp.site',
-        'logo': 'https://taskmateapp.site/logo.png',
+        'logo': 'https://taskmateapp.site/logo-512.png',
         'sameAs': [
           'https://twitter.com/TaskMateAI',
           'https://play.google.com/store/apps/details?id=com.ckfuturetech.taskmate'
         ],
-        'description': 'TaskMate is an AI-powered smart productivity platform and task manager assisting modern professionals, developers, and teams in achieving daily alignment.'
+        'description': 'TaskMate is a task, reminder and goal app for Android, Web and Windows.'
       });
     }
 
@@ -110,19 +114,14 @@ const SEO: React.FC<SEOProps> = ({
         '@id': 'https://taskmateapp.site/#software',
         'name': 'TaskMate AI',
         'applicationCategory': 'BusinessApplication',
-        'operatingSystem': 'Android, Web, iOS',
+        'operatingSystem': 'Android, Windows, Web',
         'downloadUrl': 'https://play.google.com/store/apps/details?id=com.ckfuturetech.taskmate',
         'offers': {
           '@type': 'Offer',
           'price': '0',
           'priceCurrency': 'USD'
         },
-        'aggregateRating': {
-          '@type': 'AggregateRating',
-          'ratingValue': '4.8',
-          'ratingCount': '2450'
-        },
-        'description': 'TaskMate AI is a smart daily planner and voice-enabled task reminder app designed to optimize productivity, real-time collaboration, and note-taking.'
+        'description': 'TaskMate turns what you type or say into tasks with reminders. Repeating tasks, notes, group tasks, focus timer and goals. Free on Android, Web and Windows.'
       });
     }
 
@@ -158,7 +157,7 @@ const SEO: React.FC<SEOProps> = ({
     return () => {
       // Keep static SEO tags but could clean up script if page changes
     };
-  }, [title, description, keywords, currentUrl, ogImage, ogType, includeSoftwareSchema, includeOrgSchema, faqList]);
+  }, [title, description, keywords, noIndex, currentUrl, ogImage, ogType, includeSoftwareSchema, includeOrgSchema, faqList]);
 
   return null;
 };

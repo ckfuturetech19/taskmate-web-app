@@ -3,25 +3,41 @@ export interface FAQItem {
   answer: string;
 }
 
+/** Single source of truth: rendered on the landing page and emitted as FAQPage structured data. */
 export const faqs: FAQItem[] = [
   {
-    question: 'Is TaskMate AI really free?',
-    answer: 'Yes! Our basic plan is free forever and includes unlimited tasks, voice input, and reminders. We only charge for premium AI features and team collaboration.',
+    question: 'Is TaskMate free?',
+    answer:
+      'Yes. You can use TaskMate for free on Android, on the web and on Windows. Free accounts have limits (for example 1 life milestone and 2 notes) and see ads in the Android app. TaskMate Pro removes the limits.',
   },
   {
-    question: 'Which platforms is it available on?',
-    answer: 'Currently, we are natively available on Android. iOS and Web versions are in active development and will be launching soon.',
+    question: 'Which platforms is TaskMate available on?',
+    answer:
+      'TaskMate is available as an Android app on Google Play, as a web app you can open in any modern browser, and as a Windows desktop app. There is no iOS app yet, but the web app works on iPhone and iPad.',
   },
   {
-    question: 'How does the AI suggestion engine work?',
-    answer: 'TaskMate uses local neural models to analyze your historical task completion patterns, deadlines, and current focus hours to surface the most relevant tasks.',
+    question: 'How does TaskMate turn what I type into a task?',
+    answer:
+      'The preview on this page reads dates, times, repeats, reminders and priority from everyday sentences, right in your browser. In the Android app you can also speak a task, and AI features can suggest details. Free accounts get a small number of AI credits and Pro is unlimited. When you use an AI feature, the text you submit is sent to the AI provider to produce the result.',
   },
   {
-    question: 'Can I use TaskMate offline?',
-    answer: 'Absolutely. All your tasks are stored locally first. Changes will sync to the cloud automatically once you\'re back online.',
+    question: 'How do reminders work?',
+    answer:
+      'Choose a date, a reminder time and, if you like, a repeat. TaskMate sends a push notification at that time and brings repeating tasks back on schedule, so rent, bills and medicines do not slip.',
   },
   {
-    question: 'Is team collaboration available now?',
-    answer: 'Yes, Team workspaces are available under the Team plan. You can share projects, assign tasks, and track group progress in real-time.',
+    question: 'Can I share tasks with family or a team?',
+    answer:
+      'Yes. Create a group, invite people with an invite code and share group tasks. You can also share notes with the people who need them.',
+  },
+  {
+    question: 'How much does Pro cost?',
+    answer:
+      'Pro is available as a monthly plan, a yearly plan or a one-time lifetime purchase, billed through Google Play. The price in your currency is shown in the app at checkout before you pay.',
+  },
+  {
+    question: 'How do I delete my account and my data?',
+    answer:
+      'You can delete your account from the Settings screen in the app or on the web. See the Privacy Policy for how your data is handled.',
   },
 ];

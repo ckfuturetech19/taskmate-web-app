@@ -108,7 +108,7 @@ const GroupDetail = () => {
             </Button>
             <div>
               <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="text-[24px] font-bold text-[var(--text-primary)] leading-tight">{group.name}</h1>
+                <h2 className="text-[24px] font-bold text-[var(--text-primary)] leading-tight">{group.name}</h2>
                 {isOwner ? (
                   <Badge className="bg-[var(--brand-gradient)] text-white font-semibold text-[11px] rounded-full px-2 py-0.5 border-transparent">
                     Owner

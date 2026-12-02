@@ -1,6 +1,6 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider } from 'firebase/auth';
-import { getFirestore } from 'firebase/firestore';
+import { getAuth, GoogleAuthProvider, connectAuthEmulator } from 'firebase/auth';
+import { getFirestore, connectFirestoreEmulator } from 'firebase/firestore';
 import { getAnalytics, isSupported, Analytics } from 'firebase/analytics';
 import { firebaseConfig } from './firebase-config';
 
@@ -8,6 +8,21 @@ import { firebaseConfig } from './firebase-config';
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
+
+// Local testing only (npm run dev:auth-emulator): point sign-in at the Firebase Auth emulator so auth flows
+// can be exercised with throwaway accounts, never touching the real project. Off unless explicitly enabled.
+if (import.meta.env.VITE_USE_AUTH_EMULATOR === 'true') {
+  try {
+    connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+  } catch {
+    /* already connected (HMR) */
+  }
+  try {
+    connectFirestoreEmulator(db, '127.0.0.1', 8085);
+  } catch {
+    /* already connected (HMR) */
+  }
+}
 
 // Configure Google Auth Provider
 const googleProvider = new GoogleAuthProvider();

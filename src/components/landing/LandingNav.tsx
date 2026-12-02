@@ -1,178 +1,131 @@
-import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useState, type MouseEvent as ReactMouseEvent } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import { Menu, X, Sun, Moon } from 'lucide-react';
 import { useTheme } from '@/contexts/ThemeContext';
-import { Sun, Moon, Menu, X } from 'lucide-react';
-import { motion } from 'framer-motion';
-import logoImg from '@/assets/logo.png';
+import logo from '@/assets/marketing/logo-96.webp';
+import { btnPrimary } from './primitives';
+import { prefetchApp } from '@/lib/prefetch';
+
+const NAV = [
+  { label: 'Features', href: '/#features' },
+  { label: 'How it works', href: '/#how-it-works' },
+  { label: 'Pricing', href: '/#pricing' },
+  { label: 'FAQ', href: '/#faq' },
+];
 
 const LandingNav = () => {
   const { theme, toggleTheme } = useTheme();
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  const [isScrolled, setIsScrolled] = useState(false);
-  const [scrollProgress, setScrollProgress] = useState(0);
-  const [activeSection, setActiveSection] = useState('');
-  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const [open, setOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
 
   useEffect(() => {
-    const handleScroll = () => {
-      setIsScrolled(window.scrollY > 50);
-
-      // Calculate scroll progress percentage
-      const totalScroll = document.documentElement.scrollHeight - window.innerHeight;
-      const currentScroll = window.scrollY;
-      if (totalScroll > 0) {
-        setScrollProgress((currentScroll / totalScroll) * 100);
-      }
-    };
-    
-    window.addEventListener('scroll', handleScroll);
-    return () => window.removeEventListener('scroll', handleScroll);
+    const onScroll = () => setScrolled(window.scrollY > 8);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
-  // Intersection Observer to track active screen section
-  useEffect(() => {
-    const sections = ['features', 'how-it-works', 'pricing', 'faq'];
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            setActiveSection(entry.target.id);
-          }
-        });
-      },
-      { rootMargin: '-40% 0px -40% 0px' } // Detect centers of sections
-    );
-
-    sections.forEach((id) => {
-      const el = document.getElementById(id);
-      if (el) observer.observe(el);
-    });
-
-    return () => observer.disconnect();
-  }, []);
-
-  const scrollToSection = (id: string) => {
-    const element = document.getElementById(id);
-    if (element) {
-      element.scrollIntoView({ behavior: 'smooth' });
-      setIsMobileMenuOpen(false);
-    }
+  /**
+   * Mobile menu links: close the menu first, then scroll. A native hash jump while the menu is
+   * collapsing gets cancelled by the layout change, so on phones the page would not move.
+   * On other pages (not "/") fall back to normal navigation to the landing section.
+   */
+  const goTo = (e: ReactMouseEvent<HTMLAnchorElement>, href: string) => {
+    setOpen(false);
+    if (pathname !== '/') return;
+    e.preventDefault();
+    const id = href.split('#')[1];
+    window.setTimeout(() => {
+      document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      window.history.replaceState(null, '', href);
+    }, 260);
   };
 
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open]);
+
   return (
-    <>
-      <nav 
-        id="navbar" 
-        className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 py-4 px-6 lg:px-12 flex items-center justify-between ${
-          isScrolled 
-            ? 'shadow-xs border-b bg-white/85 dark:bg-[#05020c]/85 border-slate-200 dark:border-white/5' 
-            : 'bg-transparent border-b border-transparent'
-        }`}
-        style={{
-          backdropFilter: isScrolled ? 'blur(12px)' : 'none',
-          WebkitBackdropFilter: isScrolled ? 'blur(12px)' : 'none',
-        }}
-      >
-        {/* Branding Logo & Text */}
-        <div className="flex items-center gap-3.5 cursor-pointer" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>
-          <img src={logoImg} alt="TaskMate Logo" className="w-8 h-8 object-contain rounded-[12px] animate-pulse" />
-          
-          {/* Shimmer animation on brand text */}
-          <span className="text-xl font-bold tracking-tight text-slate-900 dark:text-white relative overflow-hidden">
-            TaskMate AI
-          </span>
-        </div>
+    <header
+      className={`mk mk-nav fixed inset-x-0 top-0 z-50 transition-colors duration-200 ${
+        scrolled || open
+          ? 'border-b border-slate-200 bg-white/90 backdrop-blur dark:border-white/10 dark:bg-[#0a0a0f]/90'
+          : 'border-b border-transparent bg-transparent'
+      }`}
+    >
+      <nav aria-label="Main" className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5 sm:px-6">
+        <Link to="/" className="flex items-center gap-2.5" aria-label="TaskMate AI home">
+          <img src={logo} alt="" width={32} height={32} className="h-8 w-8 rounded-lg" />
+          <span className="whitespace-nowrap font-display text-lg font-semibold tracking-tight text-slate-900 dark:text-white">TaskMate AI</span>
+        </Link>
 
-        {/* Desktop Menu with Active Highlights and Sliding Indicator */}
-        <div className="hidden md:flex items-center gap-8">
-          {['features', 'how-it-works', 'pricing', 'faq'].map((section) => {
-            const label = section === 'how-it-works' ? 'How it works' : section.charAt(0).toUpperCase() + section.slice(1);
-            const isActive = activeSection === section;
-            return (
-              <button 
-                key={section}
-                onClick={() => scrollToSection(section)} 
-                className={`text-sm font-medium transition-colors relative py-1 cursor-pointer ${
-                  isActive 
-                    ? 'text-[#8B65C8] dark:text-[#C4B8E8]' 
-                    : 'text-slate-600 dark:text-slate-400 hover:text-[#8B65C8] dark:hover:text-[#8B65C8]'
-                }`}
-              >
-                {label}
-                {isActive && (
-                  <motion.span 
-                    layoutId="activeNavIndicator" 
-                    className="absolute -bottom-1 left-0 right-0 h-[2.5px] bg-gradient-to-r from-[#F0607A] to-[#8B65C8] rounded-full"
-                    transition={{ type: "spring", stiffness: 380, damping: 30 }}
-                  />
-                )}
-              </button>
-            );
-          })}
-        </div>
+        <ul className="hidden items-center gap-8 md:flex">
+          {NAV.map((l) => (
+            <li key={l.href}>
+              <a href={l.href} className="text-sm font-medium text-slate-600 transition-colors hover:text-slate-900 dark:text-slate-400 dark:hover:text-white">
+                {l.label}
+              </a>
+            </li>
+          ))}
+        </ul>
 
-        {/* Desktop Actions */}
-        <div className="flex items-center gap-4">
-          <button 
-            onClick={toggleTheme} 
-            className="p-2.5 rounded-xl bg-slate-50 hover:bg-slate-100 dark:bg-slate-900/60 dark:hover:bg-slate-900 border border-slate-200 dark:border-white/5 transition-all text-slate-800 dark:text-white cursor-pointer"
-            aria-label="Toggle theme"
+        <div className="flex items-center gap-1 min-[400px]:gap-2 sm:gap-3">
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+            className="mk-press flex h-9 w-9 items-center justify-center rounded-full text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-white/10"
           >
-            {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            {theme === 'dark' ? <Sun className="h-[18px] w-[18px]" /> : <Moon className="h-[18px] w-[18px]" />}
           </button>
-          
-          <button 
-            onClick={() => navigate('/auth')} 
-            className="hidden md:block text-sm font-bold text-slate-700 dark:text-slate-300 hover:text-[#8B65C8] dark:hover:text-[#8B65C8] transition-colors cursor-pointer"
-          >
+          <Link to="/auth" onPointerEnter={prefetchApp} onFocus={prefetchApp} className="hidden px-2 text-sm font-medium text-slate-700 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white md:inline">
             Sign in
-          </button>
-          
-          <button 
-            onClick={() => navigate('/auth')} 
-            className="px-6 py-2.5 bg-gradient-to-r from-[#F0607A] to-[#8B65C8] text-white text-sm font-bold rounded-full shadow-lg hover:scale-105 active:scale-95 transition-all cursor-pointer relative overflow-hidden group"
+          </Link>
+          <Link to="/auth" onPointerEnter={prefetchApp} onFocus={prefetchApp} onTouchStart={prefetchApp} className={`${btnPrimary} whitespace-nowrap !px-4 !py-2 text-[13px] sm:!px-5`}>
+            <span className="min-[400px]:hidden">Start</span>
+            <span className="hidden min-[400px]:inline">Get started</span>
+          </Link>
+          <button
+            type="button"
+            onClick={() => setOpen((o) => !o)}
+            aria-expanded={open}
+            aria-controls="mobile-menu"
+            aria-label={open ? 'Close menu' : 'Open menu'}
+            className="mk-press flex h-9 w-9 items-center justify-center rounded-full text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/10 md:hidden"
           >
-            {/* Shimmer light bar across CTA button */}
-            <span className="absolute inset-0 w-full h-full bg-gradient-to-r from-transparent via-white/25 to-transparent -translate-x-full group-hover:animate-shimmer-slide" />
-            Download Free →
-          </button>
-          
-          <button 
-            onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)} 
-            className="md:hidden p-2 text-2xl text-slate-800 dark:text-white cursor-pointer"
-            aria-label="Toggle mobile menu"
-          >
-            {isMobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+            {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </button>
         </div>
-
-        {/* Dynamic Scroll Progress Bar at bottom of navbar */}
-        <div 
-          className="absolute bottom-0 left-0 h-[2.5px] bg-gradient-to-r from-[#F0607A] to-[#8B65C8] transition-all duration-75"
-          style={{ width: `${scrollProgress}%` }}
-        />
       </nav>
 
-      {/* Mobile Menu */}
-      {isMobileMenuOpen && (
-        <div className="fixed inset-0 z-40 bg-white dark:bg-[#05020c] p-8 pt-24 md:hidden flex flex-col gap-6">
-          {['features', 'how-it-works', 'pricing', 'faq'].map((section) => {
-            const label = section === 'how-it-works' ? 'How it works' : section.charAt(0).toUpperCase() + section.slice(1);
-            return (
-              <button 
-                key={section}
-                onClick={() => scrollToSection(section)} 
-                className="text-2xl font-bold text-slate-800 dark:text-white text-left hover:text-[#8B65C8] dark:hover:text-[#8B65C8] transition-colors cursor-pointer"
-              >
-                {label}
-              </button>
-            );
-          })}
-          <hr className="border-slate-200 dark:border-white/5" />
-          <button onClick={() => { setIsMobileMenuOpen(false); navigate('/auth'); }} className="w-full py-4 rounded-2xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-white/5 font-bold text-slate-800 dark:text-white hover:bg-slate-100 transition-colors">Sign in</button>
+      {/* Always mounted so it can animate; hidden from keyboard + screen readers while closed. */}
+      <div
+        id="mobile-menu"
+        aria-hidden={!open}
+        className={`grid transition-[grid-template-rows] duration-200 ease-out md:hidden ${open ? 'grid-rows-[1fr] border-t border-slate-200 dark:border-white/10' : 'grid-rows-[0fr]'}`}
+      >
+        <div className="overflow-hidden">
+          <ul className="mx-auto max-w-6xl px-5 py-3 sm:px-6">
+            {NAV.map((l) => (
+              <li key={l.href}>
+                <a href={l.href} tabIndex={open ? 0 : -1} onClick={(e) => goTo(e, l.href)} className="block rounded-lg px-2 py-3 text-base font-medium text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-white/5">
+                  {l.label}
+                </a>
+              </li>
+            ))}
+            <li>
+              <Link to="/auth" tabIndex={open ? 0 : -1} onClick={() => setOpen(false)} onPointerEnter={prefetchApp} className="block rounded-lg px-2 py-3 text-base font-medium text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-white/5">
+                Sign in
+              </Link>
+            </li>
+          </ul>
         </div>
-      )}
-    </>
+      </div>
+    </header>
   );
 };
 

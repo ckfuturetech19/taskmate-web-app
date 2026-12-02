@@ -3,6 +3,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
+import NotificationSettingsCard from '@/components/notifications/NotificationSettingsCard';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTheme } from '@/contexts/ThemeContext';
@@ -46,7 +47,7 @@ const Settings = () => {
       <div className="max-w-2xl mx-auto space-y-6 pb-12">
         {/* Page Header */}
         <div className="border-b border-[var(--border-default)] pb-4">
-          <h1 className="text-[24px] font-bold text-[var(--text-primary)]">Settings</h1>
+          <h2 className="text-[24px] font-bold text-[var(--text-primary)]">Settings</h2>
           <p className="text-[13px] text-[var(--text-muted)]">Manage your account and preferences</p>
         </div>
 
@@ -73,7 +74,8 @@ const Settings = () => {
                       autoFocus
                     />
                     <Button 
-                      size="icon" 
+                      size="icon"
+                      aria-label="Save name" 
                       variant="ghost" 
                       className="h-8 w-8 text-[var(--status-success)] hover:bg-[var(--status-success)]/10 rounded-full"
                       onClick={async () => {
@@ -93,7 +95,8 @@ const Settings = () => {
                       <Check className="h-4 w-4" />
                     </Button>
                     <Button 
-                      size="icon" 
+                      size="icon"
+                      aria-label="Cancel editing" 
                       variant="ghost" 
                       className="h-8 w-8 text-[var(--status-danger)] hover:bg-red-500/10 rounded-full"
                       onClick={() => {
@@ -108,7 +111,8 @@ const Settings = () => {
                   <div className="flex items-center gap-2">
                     <p className="font-semibold text-[16px] text-[var(--text-primary)]">{user?.name || 'User'}</p>
                     <Button 
-                      size="icon" 
+                      size="icon"
+                      aria-label="Edit name" 
                       variant="ghost" 
                       className="h-7 w-7 rounded-full text-[var(--text-secondary)] hover:bg-[var(--bg-card-hover)]"
                       onClick={() => setIsEditingName(true)}
@@ -142,6 +146,7 @@ const Settings = () => {
                 </div>
               </div>
               <Switch
+                aria-label="Dark theme"
                 id="dark-mode"
                 checked={theme === 'dark'}
                 onCheckedChange={toggleTheme}
@@ -150,6 +155,8 @@ const Settings = () => {
             </div>
           </CardContent>
         </Card>
+
+        <NotificationSettingsCard />
 
         {/* Account Management Card */}
         <Card className="bg-[var(--bg-card)] border border-[var(--border-default)] rounded-[16px] overflow-hidden shadow-[var(--shadow-card)]">

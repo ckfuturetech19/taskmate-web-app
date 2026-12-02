@@ -12,6 +12,7 @@ import {
   signOut as firebaseSignOut,
 } from 'firebase/auth';
 import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { setSessionHint } from '@/lib/sessionHint';
 import { auth, db, googleProvider } from '@/lib/firebase';
 import { formatFirebaseError } from '@/lib/authErrors';
 import { fcmService } from '@/services/fcmService';
@@ -94,6 +95,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     const unsubscribe = onAuthStateChanged(
       auth,
       async (firebaseUser: FirebaseUser | null) => {
+        setSessionHint(!!firebaseUser);
         if (!firebaseUser) {
           setUser(null);
           setLoading(false);
@@ -323,7 +325,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const signOut = async () => {
     try {
       if (user?.id) {
-        await fcmService.deleteToken(user.id);
+        // Push-token cleanup is best effort. It must never block signing out: when the
+        // connection is slow or offline this Firestore call can hang, leaving the user stuck.
+        await Promise.race([
+          fcmService.deleteToken(user.id).catch(() => undefined),
+          new Promise((resolve) => setTimeout(resolve, 3000)),
+        ]);
       }
 
       // [LEGACY API - COMMENTED OUT FOR FIREBASE MIGRATION]

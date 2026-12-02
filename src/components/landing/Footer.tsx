@@ -1,132 +1,59 @@
-import { Twitter, Linkedin, Github, Instagram } from 'lucide-react';
-import { motion } from 'framer-motion';
-import logoImg from '@/assets/logo.png';
+import { Link } from 'react-router-dom';
+import logo from '@/assets/marketing/logo-96.webp';
+import { LINKS } from './primitives';
 
-const Footer = () => {
-  return (
-    <footer className="py-16 bg-white dark:bg-[#05020c] border-t border-slate-200 dark:border-white/5">
-      <div className="container mx-auto px-6 max-w-7xl">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-12 mb-16 text-left">
-          
-          {/* Brand Info Column */}
-          <div className="lg:col-span-1">
-            <div className="flex items-center gap-3.5 mb-6">
-              <img src={logoImg} alt="TaskMate Logo" className="w-8 h-8 object-contain rounded-lg" />
-              <span className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">TaskMate AI</span>
-            </div>
-            <p className="text-slate-500 dark:text-slate-400 text-sm mb-6 leading-relaxed">
-              Reimagining productivity for the AI era. Plan smarter, live better.
-            </p>
-            <p className="text-xs text-slate-400 dark:text-slate-500">
-              {/* Made with ❤️ in Ahmedabad, India 🇮🇳 */}
-            </p>
-          </div>
+const linkCls = 'inline-block py-1 text-sm text-slate-600 transition-colors hover:text-slate-900 dark:text-slate-400 dark:hover:text-white';
 
-          {/* Product Links */}
-          <div>
-            <h4 className="font-bold mb-6 text-slate-900 dark:text-white text-sm uppercase tracking-wider">Product</h4>
-            <ul className="space-y-4 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-              <li>
-                <a href="#features" className="hover:text-[#8B65C8] dark:hover:text-purple-400 transition-colors hover:translate-x-1 duration-200 transition-transform inline-block">
-                  Features
-                </a>
-              </li>
-              <li>
-                <a href="#how-it-works" className="hover:text-[#8B65C8] dark:hover:text-purple-400 transition-colors hover:translate-x-1 duration-200 transition-transform inline-block">
-                  How it works
-                </a>
-              </li>
-              <li>
-                <a href="#pricing" className="hover:text-[#8B65C8] dark:hover:text-purple-400 transition-colors hover:translate-x-1 duration-200 transition-transform inline-block">
-                  Pricing
-                </a>
-              </li>
-            </ul>
-          </div>
-
-          {/* Company Links */}
-          <div>
-            <h4 className="font-bold mb-6 text-slate-900 dark:text-white text-sm uppercase tracking-wider">Company</h4>
-            <ul className="space-y-4 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-              <li>
-                <a href="/about" className="hover:text-[#8B65C8] dark:hover:text-purple-400 transition-colors hover:translate-x-1 duration-200 transition-transform inline-block">
-                  About Us
-                </a>
-              </li>
-              <li>
-                <a href="/contact" className="hover:text-[#8B65C8] dark:hover:text-purple-400 transition-colors hover:translate-x-1 duration-200 transition-transform inline-block">
-                  Contact Us
-                </a>
-              </li>
-              <li>
-                <a href="/privacy" className="hover:text-[#8B65C8] dark:hover:text-purple-400 transition-colors hover:translate-x-1 duration-200 transition-transform inline-block">
-                  Privacy Policy
-                </a>
-              </li>
-              <li>
-                <a href="/terms" className="hover:text-[#8B65C8] dark:hover:text-purple-400 transition-colors hover:translate-x-1 duration-200 transition-transform inline-block">
-                  Terms of Service
-                </a>
-              </li>
-            </ul>
-          </div>
-
-          {/* Social Links */}
-          <div>
-            <h4 className="font-bold mb-6 text-slate-900 dark:text-white text-sm uppercase tracking-wider">Social</h4>
-            <div className="flex gap-4">
-              <motion.a 
-                href="#" 
-                whileHover={{ scale: 1.1, rotate: 3 }}
-                whileTap={{ scale: 0.95 }}
-                className="w-10 h-10 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-white/5 flex items-center justify-center hover:bg-[#8B65C8] hover:text-white dark:hover:bg-[#8B65C8] transition-all text-slate-700 dark:text-slate-300 cursor-pointer"
-              >
-                <Twitter className="w-4 h-4" />
-              </motion.a>
-              <motion.a 
-                href="#" 
-                whileHover={{ scale: 1.1, rotate: -3 }}
-                whileTap={{ scale: 0.95 }}
-                className="w-10 h-10 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-white/5 flex items-center justify-center hover:bg-[#8B65C8] hover:text-white dark:hover:bg-[#8B65C8] transition-all text-slate-700 dark:text-slate-300 cursor-pointer"
-              >
-                <Linkedin className="w-4 h-4" />
-              </motion.a>
-              <motion.a 
-                href="#" 
-                whileHover={{ scale: 1.1, rotate: 3 }}
-                whileTap={{ scale: 0.95 }}
-                className="w-10 h-10 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-white/5 flex items-center justify-center hover:bg-[#8B65C8] hover:text-white dark:hover:bg-[#8B65C8] transition-all text-slate-700 dark:text-slate-300 cursor-pointer"
-              >
-                <Github className="w-4 h-4" />
-              </motion.a>
-              <motion.a 
-                href="#" 
-                whileHover={{ scale: 1.1, rotate: -3 }}
-                whileTap={{ scale: 0.95 }}
-                className="w-10 h-10 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-white/5 flex items-center justify-center hover:bg-[#8B65C8] hover:text-white dark:hover:bg-[#8B65C8] transition-all text-slate-700 dark:text-slate-300 cursor-pointer"
-              >
-                <Instagram className="w-4 h-4" />
-              </motion.a>
-            </div>
-          </div>
-
-        </div>
-
-        {/* Bottom Bar */}
-        <div className="pt-8 border-t border-slate-200 dark:border-white/5 flex flex-col md:flex-row justify-between items-center gap-6 text-xs text-slate-400 dark:text-slate-500 font-mono">
-          <p>
-            © 2025 TaskMate App AI. All rights reserved.
+const Footer = () => (
+  <footer className="mk border-t border-slate-200 bg-slate-50/60 dark:border-white/10 dark:bg-[#08080c]">
+    <div className="mx-auto max-w-6xl px-5 py-14 sm:px-6">
+      <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr]">
+        <div>
+          <Link to="/" className="inline-flex items-center gap-2.5" aria-label="TaskMate AI home">
+            <img src={logo} alt="" width={32} height={32} className="h-8 w-8 rounded-lg" loading="lazy" />
+            <span className="font-display text-lg font-semibold text-slate-900 dark:text-white">TaskMate AI</span>
+          </Link>
+          <p className="mt-4 max-w-xs text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+            Tasks, reminders and goals that keep up with real life. Free on Android, Web and Windows.
           </p>
-          <div className="flex gap-6">
-            <a href="#" className="hover:text-slate-900 dark:hover:text-white transition-colors">Security</a>
-            <a href="#" className="hover:text-slate-900 dark:hover:text-white transition-colors">Status</a>
-            <a href="#" className="hover:text-slate-900 dark:hover:text-white transition-colors">Cookies</a>
-          </div>
         </div>
 
+        <nav aria-label="Product">
+          <h2 className="mb-4 text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">Product</h2>
+          <ul className="space-y-1">
+            <li><a href="/#features" className={linkCls}>Features</a></li>
+            <li><a href="/#how-it-works" className={linkCls}>How it works</a></li>
+            <li><a href="/#pricing" className={linkCls}>Pricing</a></li>
+            <li><a href="/#faq" className={linkCls}>FAQ</a></li>
+          </ul>
+        </nav>
+
+        <nav aria-label="Get the app">
+          <h2 className="mb-4 text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">Get TaskMate</h2>
+          <ul className="space-y-1">
+            <li><a href={LINKS.playStore} target="_blank" rel="noopener noreferrer" className={linkCls}>Android (Google Play)</a></li>
+            <li><Link to="/auth" className={linkCls}>Web app</Link></li>
+            <li><a href={LINKS.windows} download className={linkCls}>Windows</a></li>
+          </ul>
+        </nav>
+
+        <nav aria-label="Company and legal">
+          <h2 className="mb-4 text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">Company</h2>
+          <ul className="space-y-1">
+            <li><Link to="/about" className={linkCls}>About</Link></li>
+            <li><Link to="/contact" className={linkCls}>Contact</Link></li>
+            <li><Link to="/privacy" className={linkCls}>Privacy Policy</Link></li>
+            <li><Link to="/terms" className={linkCls}>Terms of Service</Link></li>
+          </ul>
+        </nav>
       </div>
-    </footer>
-  );
-};
+
+      <div className="mt-12 flex flex-col gap-2 border-t border-slate-200 pt-6 text-[13px] text-slate-500 dark:border-white/10 dark:text-slate-400 sm:flex-row sm:items-center sm:justify-between">
+        <p>© <span suppressHydrationWarning>{new Date().getFullYear()}</span> TaskMate AI. All rights reserved.</p>
+        <p>Made in India.</p>
+      </div>
+    </div>
+  </footer>
+);
 
 export default Footer;

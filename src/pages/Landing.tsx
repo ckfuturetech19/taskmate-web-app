@@ -1,35 +1,28 @@
-import { useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { useAuth } from '@/contexts/AuthContext';
+import { useRedirectSignedIn } from '@/hooks/useRedirectSignedIn';
 import LandingNav from '@/components/landing/LandingNav';
-import CinematicLanding from '@/components/landing/CinematicLanding';
+import LandingPage from '@/components/landing/LandingPage';
+import Footer from '@/components/landing/Footer';
 import SEO from '@/components/SEO';
 import { faqs } from '@/lib/faqData';
 
 const Landing = () => {
-  const { user } = useAuth();
-  const navigate = useNavigate();
-
-  useEffect(() => {
-    if (user) {
-      navigate('/dashboard');
-    }
-  }, [user, navigate]);
+  useRedirectSignedIn();
 
   return (
-    <div className="min-h-screen selection:bg-cyan-500/30 selection:text-cyan-200 overflow-x-hidden relative bg-white dark:bg-[#05020c] transition-colors duration-500">
+    <div className="mk min-h-screen overflow-x-hidden bg-white font-body dark:bg-[#0a0a0f]">
       <SEO 
-        title="TaskMate AI - Smart AI Task Manager & Daily Planner App"
-        description="Organize your tasks, automate daily scheduling, and sync collaborative notes with TaskMate AI. A high-performance terminal for teams and developers."
+        title="TaskMate – Never Forget Bills, Deadlines & Chores | Smart To-Do & Reminder App"
+        description="Type or speak what's on your mind and TaskMate turns it into tasks and reminders that keep nudging until it's done. Free on Android, Web and Windows."
         includeOrgSchema={true}
         includeSoftwareSchema={true}
         faqList={faqs}
       />
       <LandingNav />
       
-      <main className="relative z-10">
-        <CinematicLanding />
+      <main>
+        <LandingPage />
       </main>
+      <Footer />
     </div>
   );
 };

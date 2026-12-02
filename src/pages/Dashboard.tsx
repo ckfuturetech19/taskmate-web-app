@@ -1,339 +1,207 @@
-import { useState, useMemo } from 'react';
+import { useMemo } from 'react';
+import { Link } from 'react-router-dom';
+import { ArrowRight, CheckSquare, FileText, Target } from 'lucide-react';
 import AppLayout from '@/components/app/AppLayout';
-import StatCard from '@/components/dashboard/StatCard';
-import TaskCard from '@/components/tasks/TaskCard';
-import TaskDialog from '@/components/tasks/TaskDialog';
-import AnalyticsChart from '@/components/dashboard/AnalyticsChart';
-import RemindersCard from '@/components/dashboard/RemindersCard';
-import TimeTrackerCard from '@/components/dashboard/TimeTrackerCard';
-import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { useTaskContext } from '@/contexts/TaskContext';
+import { EmptyState, OfflineNotice, Panel, PanelHeader, SkeletonRows, formatDue, PRIORITY_STYLE } from '@/components/app/kit';
 import { useAuth } from '@/contexts/AuthContext';
-import { useAnalytics } from '@/contexts/AnalyticsContext';
-import { useAnalyticsSync } from '@/hooks/useAnalyticsSync';
-import { Task } from '@/types/task';
-import { CalendarDays, CheckCircle2, Plus, TrendingUp, AlertCircle, Clock } from 'lucide-react';
-import { safeIsToday, safeParseDate, safeIsPast } from '@/lib/dateUtils';
-import { toast } from '@/hooks/use-toast';
-import { motion } from 'framer-motion';
-import { usePremium } from '@/contexts/PremiumContext';
-import { UpgradePromptDialog } from '@/components/premium/UpgradePromptDialog';
+import { useTaskContext } from '@/contexts/TaskContext';
+import { useEntitlement } from '@/contexts/EntitlementContext';
+import { useMilestones, useNotes } from '@/hooks/useLiveData';
+import { milestoneProgress } from '@/data/model';
+import { FREE_LIMITS } from '@/lib/entitlements';
+import { safeIsPast, safeIsToday, safeParseDate } from '@/lib/dateUtils';
+import { extractTextFromHtml } from '@/lib/htmlUtils';
+import { cn } from '@/lib/utils';
+import type { Task } from '@/types/task';
+
+const greeting = (d: Date) => (d.getHours() < 12 ? 'Good morning' : d.getHours() < 18 ? 'Good afternoon' : 'Good evening');
+
+const TaskLine = ({ t }: { t: Task }) => (
+  <li>
+    <Link to="/tasks" className="flex min-h-[52px] items-center gap-3 px-4 py-2 hover:bg-slate-50 dark:hover:bg-white/[0.03]">
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[15px] font-medium text-slate-900 dark:text-slate-100">{t.title}</span>
+        <span className="block truncate text-[13px] text-slate-500 dark:text-slate-400">{formatDue(t.dueDate) ?? 'No due date'}</span>
+      </span>
+      {t.priorityLevel && t.priorityLevel !== 'none' && (
+        <span className={cn('shrink-0 rounded-full px-2 py-0.5 text-xs font-medium capitalize', PRIORITY_STYLE[t.priorityLevel])}>{t.priorityLevel}</span>
+      )}
+    </Link>
+  </li>
+);
+
+const ViewAll = ({ to, label }: { to: string; label: string }) => (
+  <Link to={to} className="inline-flex items-center gap-1 text-[13px] font-medium text-[#6a47a6] hover:underline dark:text-[#b79cff]">
+    {label} <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+  </Link>
+);
 
 const Dashboard = () => {
   const { user } = useAuth();
-  const { isPremium } = usePremium();
-  const { addTask, updateTask, deleteTask, toggleTaskComplete, getPersonalTasks } = useTaskContext();
-  const { tasksCompleted, tasksCreated, currentStreak, completionRate: analyticsCompletionRate } = useAnalytics();
+  const { getPersonalTasks, tasks, tasksLoading, tasksOffline } = useTaskContext();
+  const { entitlement } = useEntitlement();
+  const notes = useNotes();
+  const milestones = useMilestones();
+  const now = new Date();
 
-  const [dialogOpen, setDialogOpen] = useState(false);
-  const [isUpgradeOpen, setIsUpgradeOpen] = useState(false);
-  const [editingTask, setEditingTask] = useState<Task | null>(null);
-  const [activeTab, setActiveTab] = useState('today');
+  const personal = useMemo(() => getPersonalTasks(), [getPersonalTasks, tasks]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useAnalyticsSync();
+  const s = useMemo(() => {
+    const pending = personal.filter((t) => !t.isCompleted);
+    const dated = pending.filter((t) => t.dueDate).map((t) => ({ t, d: safeParseDate(t.dueDate!) })).filter((x) => x.d);
+    const today = dated.filter((x) => safeIsToday(x.d!)).map((x) => x.t);
+    const overdue = dated.filter((x) => !safeIsToday(x.d!) && safeIsPast(x.d!)).map((x) => x.t);
+    const upcoming = dated
+      .filter((x) => !safeIsToday(x.d!) && !safeIsPast(x.d!))
+      .sort((a, b) => a.d!.getTime() - b.d!.getTime())
+      .map((x) => x.t);
+    return { total: personal.length, pending: pending.length, completed: personal.length - pending.length, today, overdue, upcoming };
+  }, [personal]);
 
-  const personalTasks = getPersonalTasks();
+  const first = (user?.displayName || '').split(' ')[0];
+  const dateStr = now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const isNew = !tasksLoading && !notes.loading && !milestones.loading && s.total === 0 && notes.data.length === 0 && milestones.data.length === 0;
+  const focusList = [...s.overdue, ...s.today].slice(0, 6);
+  const pct = s.total ? Math.round((s.completed / s.total) * 100) : 0;
 
-  const todaysTasks = personalTasks.filter(task => {
-    if (task.isCompleted || !task.dueDate) return false;
-    const dueDate = safeParseDate(task.dueDate);
-    return dueDate && safeIsToday(dueDate);
-  });
-
-  const overdueTasks = personalTasks.filter(task => {
-    if (task.isCompleted || !task.dueDate) return false;
-    const dueDate = safeParseDate(task.dueDate);
-    return dueDate && safeIsPast(dueDate) && !safeIsToday(dueDate);
-  });
-
-  const upcomingTasks = personalTasks.filter(task => {
-    if (task.isCompleted || !task.dueDate) return false;
-    const dueDate = safeParseDate(task.dueDate);
-    return dueDate && !safeIsPast(dueDate) && !safeIsToday(dueDate);
-  }).slice(0, 5);
-
-  const pendingTasks = personalTasks.filter(task => !task.isCompleted);
-
-  const totalCompleted = Math.max(tasksCompleted, personalTasks.filter(t => t.isCompleted).length);
-  const totalCreated = Math.max(tasksCreated, personalTasks.length);
-  const displayCompletionRate = Math.max(analyticsCompletionRate, totalCreated > 0 ? (totalCompleted / totalCreated) * 100 : 0);
-
-  const handleSaveTask = async (data: Omit<Task, 'id' | 'createdAt' | 'userId' | 'completed'>) => {
-    try {
-      if (editingTask) {
-        if (!editingTask.id) return;
-        await updateTask(editingTask.id, data);
-        toast({ title: 'Task updated successfully' });
-      } else {
-        await addTask(data);
-        toast({ title: 'Task added successfully' });
-      }
-    } catch (error: any) {
-      console.error('Error saving task:', error);
-      toast({ title: 'Failed to save task', variant: 'destructive' });
-    } finally {
-      setEditingTask(null);
-      setDialogOpen(false);
-    }
-  };
-
-  const handleEdit = (task: Task) => {
-    setEditingTask(task);
-    setDialogOpen(true);
-  };
-
-  const formattedDate = new Date().toLocaleDateString('en-US', { 
-    weekday: 'long', 
-    month: 'long', 
-    day: 'numeric' 
-  });
-
-  // Greeting based on user's LOCAL time (new Date() already uses device timezone)
-  const getGreeting = () => {
-    const hour = new Date().getHours(); // 0-23, local timezone
-    if (hour >= 5 && hour < 12)  return { text: 'Good morning',   emoji: '☀️' };
-    if (hour >= 12 && hour < 17) return { text: 'Good afternoon', emoji: '🌤️' };
-    if (hour >= 17 && hour < 21) return { text: 'Good evening',   emoji: '🌆' };
-    return                                { text: 'Good night',    emoji: '🌙' };
-  };
-  const greeting = getGreeting();
+  const stats = [
+    { label: 'Pending', value: s.pending },
+    { label: 'Due today', value: s.today.length },
+    { label: 'Overdue', value: s.overdue.length, tone: s.overdue.length ? 'text-red-600 dark:text-red-400' : '' },
+    { label: 'Completed', value: s.completed },
+  ];
 
   return (
     <AppLayout title="Dashboard">
-      <motion.div
-        initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.25 }}
-        className="space-y-6 pb-10"
-      >
-        {/* Compact Greeting Bar — animated 4-color gradient border ring */}
-        <div className="gradient-ring-card rounded-[12px] p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 relative">
-          {/* Subtle inner wash */}
-          <div className="absolute inset-0 bg-gradient-to-r from-[#FF3CAC]/4 via-transparent to-[#7B2FBE]/4 pointer-events-none rounded-[12px]" />
-
-          <div className="relative">
-            <h1 className="text-[20px] font-semibold text-[var(--text-primary)] leading-tight">
-              {greeting.text}, {user?.name || 'User'} {greeting.emoji}{' '}
-              <span className="text-[14px] font-normal text-[var(--text-secondary)] ml-1">
-                You have {todaysTasks.length} tasks today
-              </span>
-            </h1>
-            <p className="text-[13px] text-[var(--text-muted)] mt-0.5">{formattedDate}</p>
-          </div>
-
-          <Button
-            onClick={() => {
-              if (!isPremium) { setIsUpgradeOpen(true); } else { setDialogOpen(true); }
-            }}
-            className="rounded-full text-white text-[13px] font-semibold h-9 px-5 border-0 shrink-0 relative hover:brightness-110 transition-all"
-            style={{ background: 'linear-gradient(135deg, #FF3CAC 0%, #7B2FBE 100%)' }}
-          >
-            <Plus className="h-4 w-4 mr-1.5" />
-            Add Task
-          </Button>
+      <div className="space-y-6">
+        <div>
+          <h2 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-white sm:text-[28px]">{greeting(now)}{first ? `, ${first}` : ''}</h2>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{dateStr}</p>
         </div>
 
-        {/* Standardized Stats Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <StatCard
-            title="Total Tasks"
-            value={totalCreated}
-            icon={CheckCircle2}
-            variant="primary"
-            trend="up"
-            trendValue={12}
-            delay={50}
-          />
-          <StatCard
-            title="Pending Tasks"
-            value={pendingTasks.length}
-            icon={Clock}
-            variant="destructive"
-            delay={100}
-          />
-          <StatCard
-            title="Completion Rate"
-            value={`${Math.round(displayCompletionRate)}%`}
-            icon={CheckCircle2}
-            variant="accent"
-            delay={150}
-          />
-          <StatCard
-            title="Daily Streak"
-            value={currentStreak}
-            icon={TrendingUp}
-            variant="purple"
-            delay={200}
-          />
-        </div>
+        {tasksOffline && <OfflineNotice />}
 
-        {/* 3-Panel Layout Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-[1.2fr_1fr_0.8fr] gap-4 items-stretch min-h-[320px]">
-          {/* Panel 1: Productivity Wave */}
-          <Card className="bg-[var(--bg-card)] border border-[var(--border-default)] rounded-[16px] p-6 shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)] transition-all duration-200 flex flex-col justify-between">
-            <div className="mb-4">
-              <h3 className="font-semibold text-[16px] text-[var(--text-primary)]">
-                Productivity Wave
-              </h3>
-              <p className="text-[12px] text-[var(--text-muted)]">
-                Last 7 days
-              </p>
-            </div>
-            <div className="flex-1 min-h-[180px]">
-              <AnalyticsChart
-                type="area"
-                strokeColor="#00C9A7"
-                data={useMemo(() => {
-                  const days = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
-                  const today = new Date();
-                  return days.map((day, index) => {
-                    const date = new Date(today);
-                    date.setDate(today.getDate() - (6 - index));
-                    const dayStart = new Date(date.setHours(0, 0, 0, 0));
-                    const dayEnd = new Date(date.setHours(23, 59, 59, 999));
-                    const dayTasks = personalTasks.filter(t => {
-                      if (!t.dueDate) return false;
-                      const dueDate = safeParseDate(t.dueDate);
-                      return dueDate && dueDate >= dayStart && dueDate <= dayEnd;
-                    });
-                    return {
-                      name: day,
-                      value: dayTasks.length,
-                    };
-                  });
-                }, [personalTasks])}
-              />
-            </div>
-          </Card>
-
-          {/* Panel 2: Focus Timers */}
-          <RemindersCard 
-            tasks={personalTasks} 
-            onAddTask={() => {
-              if (!isPremium) {
-                setIsUpgradeOpen(true);
-              } else {
-                setDialogOpen(true);
+        {isNew ? (
+          <Panel>
+            <EmptyState
+              icon={CheckSquare}
+              title="Your workspace is ready"
+              body="Tasks you create in the TaskMate Android app appear here in real time. You can also write notes and set a milestone from the web."
+              action={
+                <div className="flex flex-wrap justify-center gap-2">
+                  <Link to="/notes" className="inline-flex h-9 items-center rounded-lg bg-[#7a54b8] px-4 text-sm font-semibold text-white hover:bg-[#6a47a6]">Write a note</Link>
+                  <Link to="/milestones" className="inline-flex h-9 items-center rounded-lg border border-slate-300 px-4 text-sm font-medium dark:border-white/15">Set a milestone</Link>
+                </div>
               }
-            }} 
-          />
+            />
+          </Panel>
+        ) : (
+          <>
+            <Panel>
+              <dl className="grid grid-cols-2 divide-slate-200 dark:divide-white/10 sm:grid-cols-4 sm:divide-x [&>div:nth-child(-n+2)]:border-b [&>div:nth-child(-n+2)]:border-slate-200 sm:[&>div:nth-child(-n+2)]:border-b-0 dark:[&>div:nth-child(-n+2)]:border-white/10 [&>div:nth-child(odd)]:border-r [&>div:nth-child(odd)]:border-slate-200 sm:[&>div:nth-child(odd)]:border-r-0 dark:[&>div:nth-child(odd)]:border-white/10">
+                {stats.map((x) => (
+                  <div key={x.label} className="px-5 py-4">
+                    <dt className="text-[13px] text-slate-500 dark:text-slate-400">{x.label}</dt>
+                    <dd className={cn('mt-1 text-[28px] font-semibold leading-none tabular-nums tracking-tight text-slate-900 dark:text-white', x.tone)}>{tasksLoading ? '–' : x.value}</dd>
+                  </div>
+                ))}
+              </dl>
+              {s.total > 0 && (
+                <div className="flex items-center gap-3 border-t border-slate-200 px-5 py-3 dark:border-white/10">
+                  <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-200 dark:bg-white/10" role="progressbar" aria-label="Tasks completed" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
+                    <div className="h-full rounded-full bg-[#2f9e97]" style={{ width: `${pct}%` }} />
+                  </div>
+                  <span className="text-[13px] tabular-nums text-slate-500 dark:text-slate-400">{s.completed} of {s.total} done</span>
+                </div>
+              )}
+            </Panel>
 
-          {/* Panel 3: Clock widget / Time */}
-          <TimeTrackerCard />
-        </div>
+            <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+              <div className="space-y-6">
+                <Panel>
+                  <PanelHeader title="Needs attention" action={<ViewAll to="/tasks" label="All tasks" />} />
+                  {tasksLoading ? (
+                    <SkeletonRows rows={3} />
+                  ) : focusList.length ? (
+                    <ul className="divide-y divide-slate-100 dark:divide-white/5">{focusList.map((t) => <TaskLine key={t.id} t={t} />)}</ul>
+                  ) : (
+                    <p className="px-4 py-8 text-center text-sm text-slate-500 dark:text-slate-400">Nothing is overdue or due today.</p>
+                  )}
+                </Panel>
 
-        {/* Bottom Task Matrix Section */}
-        <motion.div 
-          initial={{ opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.25 }}
-          className="space-y-4 pt-4"
-        >
-          <Tabs defaultValue="today" onValueChange={setActiveTab} className="w-full">
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between mb-4 gap-4 bg-[var(--bg-card)] p-4 rounded-[16px] border border-[var(--border-default)]">
-              <h3 className="font-semibold text-[18px] text-[var(--text-primary)]">Task Board</h3>
-              
-              <TabsList className="bg-[var(--bg-base)] border border-[var(--border-default)] rounded-full h-9 p-1 shrink-0 flex">
-                <TabsTrigger value="today" className="rounded-full px-4 text-[12px] font-medium data-[state=active]:bg-[var(--brand-gradient)] data-[state=active]:text-white transition-all">Today</TabsTrigger>
-                <TabsTrigger value="upcoming" className="rounded-full px-4 text-[12px] font-medium data-[state=active]:bg-[var(--brand-gradient)] data-[state=active]:text-white transition-all">Upcoming</TabsTrigger>
-                <TabsTrigger value="overdue" className="rounded-full px-4 text-[12px] font-medium data-[state=active]:bg-[var(--brand-gradient)] data-[state=active]:text-white transition-all">Overdue</TabsTrigger>
-              </TabsList>
+                <Panel>
+                  <PanelHeader title="Coming up" />
+                  {tasksLoading ? (
+                    <SkeletonRows rows={3} />
+                  ) : s.upcoming.length ? (
+                    <ul className="divide-y divide-slate-100 dark:divide-white/5">{s.upcoming.slice(0, 5).map((t) => <TaskLine key={t.id} t={t} />)}</ul>
+                  ) : (
+                    <p className="px-4 py-8 text-center text-sm text-slate-500 dark:text-slate-400">No upcoming tasks with a due date.</p>
+                  )}
+                </Panel>
+              </div>
+
+              <div className="space-y-6">
+                <Panel>
+                  <PanelHeader title="Milestones" action={<ViewAll to="/milestones" label="Open" />} />
+                  {milestones.loading ? (
+                    <SkeletonRows rows={2} />
+                  ) : milestones.data.length ? (
+                    <ul className="divide-y divide-slate-100 dark:divide-white/5">
+                      {milestones.data.slice(0, 3).map((m) => {
+                        const p = milestoneProgress(m);
+                        return (
+                          <li key={m.id} className="px-4 py-3">
+                            <div className="flex items-baseline justify-between gap-3">
+                              <span className="truncate text-[15px] font-medium text-slate-900 dark:text-slate-100">{m.title}</span>
+                              <span className="shrink-0 text-[13px] tabular-nums text-slate-500 dark:text-slate-400">{p.percent !== null ? `${p.percent}%` : `Day ${p.daysElapsed + 1}`}</span>
+                            </div>
+                            {p.percent !== null && (
+                              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-white/10"><div className="h-full rounded-full bg-[#7a54b8] dark:bg-[#b79cff]" style={{ width: `${p.percent}%` }} /></div>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  ) : (
+                    <p className="px-4 py-6 text-center text-sm text-slate-500 dark:text-slate-400">No milestones yet.</p>
+                  )}
+                </Panel>
+
+                <Panel>
+                  <PanelHeader title="Recent notes" action={<ViewAll to="/notes" label="Open" />} />
+                  {notes.loading ? (
+                    <SkeletonRows rows={2} />
+                  ) : notes.data.length ? (
+                    <ul className="divide-y divide-slate-100 dark:divide-white/5">
+                      {notes.data.slice(0, 3).map((n) => (
+                        <li key={n.id}>
+                          <Link to={`/notes/${n.id}`} className="block px-4 py-3 hover:bg-slate-50 dark:hover:bg-white/[0.03]">
+                            <span className="block truncate text-[15px] font-medium text-slate-900 dark:text-slate-100">{n.title || 'Untitled'}</span>
+                            <span className="mt-0.5 line-clamp-1 block text-[13px] text-slate-500 dark:text-slate-400">{extractTextFromHtml(n.content) || 'Empty note'}</span>
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="px-4 py-6 text-center text-sm text-slate-500 dark:text-slate-400">No notes yet.</p>
+                  )}
+                </Panel>
+
+                {!entitlement.isPro && !entitlement.isUnverified && (
+                  <Panel className="p-4">
+                    <h2 className="text-[13px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Free plan</h2>
+                    <dl className="mt-3 space-y-2 text-sm">
+                      <div className="flex justify-between"><dt className="flex items-center gap-2 text-slate-600 dark:text-slate-300"><FileText className="h-4 w-4" aria-hidden="true" />Notes</dt><dd className="tabular-nums font-medium">{notes.data.length} of {FREE_LIMITS.notes}</dd></div>
+                      <div className="flex justify-between"><dt className="flex items-center gap-2 text-slate-600 dark:text-slate-300"><Target className="h-4 w-4" aria-hidden="true" />Milestones</dt><dd className="tabular-nums font-medium">{milestones.data.length} of {FREE_LIMITS.milestones}</dd></div>
+                    </dl>
+                  </Panel>
+                )}
+              </div>
             </div>
-
-            <TabsContent value="today" className="mt-0 focus-visible:outline-none">
-              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-                {todaysTasks.length > 0 ? (
-                  todaysTasks.map((task, i) => (
-                    <motion.div
-                      key={task.id}
-                      initial={{ opacity: 0, y: 8 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ delay: i * 0.05 }}
-                    >
-                      <TaskCard task={task} onToggleComplete={toggleTaskComplete} onEdit={handleEdit} onDelete={deleteTask} />
-                    </motion.div>
-                  ))
-                ) : (
-                  <Card className="bg-[var(--bg-card)] border border-[var(--border-default)] border-dashed rounded-[16px] p-12 text-center col-span-full shadow-sm">
-                    <div className="h-14 w-14 bg-[var(--bg-base)] rounded-full flex items-center justify-center mx-auto mb-4">
-                      <CheckCircle2 className="h-7 w-7 text-[var(--brand-pink)]" />
-                    </div>
-                    <h4 className="font-semibold text-[16px] text-[var(--text-primary)]">All Done!</h4>
-                    <p className="text-[13px] text-[var(--text-muted)] mt-1">No pending tasks for today.</p>
-                  </Card>
-                )}
-              </div>
-            </TabsContent>
-
-            <TabsContent value="upcoming" className="mt-0 focus-visible:outline-none">
-              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-                {upcomingTasks.length > 0 ? (
-                  upcomingTasks.map((task, i) => (
-                    <motion.div
-                      key={task.id}
-                      initial={{ opacity: 0, y: 8 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ delay: i * 0.05 }}
-                    >
-                      <TaskCard task={task} onToggleComplete={toggleTaskComplete} onEdit={handleEdit} onDelete={deleteTask} />
-                    </motion.div>
-                  ))
-                ) : (
-                  <Card className="bg-[var(--bg-card)] border border-[var(--border-default)] border-dashed rounded-[16px] p-12 text-center col-span-full shadow-sm">
-                    <div className="h-14 w-14 bg-[var(--bg-base)] rounded-full flex items-center justify-center mx-auto mb-4">
-                      <CalendarDays className="h-7 w-7 text-[var(--brand-pink)]" />
-                    </div>
-                    <h4 className="font-semibold text-[16px] text-[var(--text-primary)]">No Upcoming Tasks</h4>
-                    <p className="text-[13px] text-[var(--text-muted)] mt-1">There are no upcoming tasks scheduled.</p>
-                  </Card>
-                )}
-              </div>
-            </TabsContent>
-
-            <TabsContent value="overdue" className="mt-0 focus-visible:outline-none">
-              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-                {overdueTasks.length > 0 ? (
-                  overdueTasks.map((task, i) => (
-                    <motion.div
-                      key={task.id}
-                      initial={{ opacity: 0, y: 8 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ delay: i * 0.05 }}
-                    >
-                      <TaskCard task={task} onToggleComplete={toggleTaskComplete} onEdit={handleEdit} onDelete={deleteTask} />
-                    </motion.div>
-                  ))
-                ) : (
-                  <Card className="bg-[var(--bg-card)] border border-[var(--border-default)] border-dashed rounded-[16px] p-12 text-center col-span-full shadow-sm">
-                    <div className="h-14 w-14 bg-[var(--bg-base)] rounded-full flex items-center justify-center mx-auto mb-4">
-                      <AlertCircle className="h-7 w-7 text-[var(--status-danger)]" />
-                    </div>
-                    <h4 className="font-semibold text-[16px] text-[var(--text-primary)]">No Overdue Tasks</h4>
-                    <p className="text-[13px] text-[var(--text-muted)] mt-1">Great job! You have no overdue tasks.</p>
-                  </Card>
-                )}
-              </div>
-            </TabsContent>
-          </Tabs>
-        </motion.div>
-
-        <TaskDialog
-          open={dialogOpen}
-          onOpenChange={(open) => {
-            setDialogOpen(open);
-            if (!open) setEditingTask(null);
-          }}
-          task={editingTask}
-          onSave={handleSaveTask}
-        />
-
-        <UpgradePromptDialog
-          open={isUpgradeOpen}
-          onOpenChange={setIsUpgradeOpen}
-        />
-      </motion.div>
+          </>
+        )}
+      </div>
     </AppLayout>
   );
 };

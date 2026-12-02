@@ -59,6 +59,10 @@ export default defineConfig(({ mode }) => ({
     react(),
     mode === "development" && componentTagger(),
   ].filter(Boolean),
+  // Dev only: pre-bundle these up front so a lazily-discovered dependency does not trigger a mid-session re-optimise (504 on the first route that uses it).
+  optimizeDeps: {
+    include: ["@radix-ui/react-alert-dialog", "@radix-ui/react-dropdown-menu", "@radix-ui/react-dialog", "@tiptap/react", "@tiptap/starter-kit", "@tiptap/extension-task-list", "@tiptap/extension-task-item", "@tiptap/extension-placeholder", "lottie-web/build/player/lottie_light"],
+  },
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),

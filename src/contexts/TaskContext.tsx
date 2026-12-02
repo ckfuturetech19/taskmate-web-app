@@ -28,6 +28,11 @@ const DEFAULT_CATEGORIES: Category[] = [
 
 interface TaskContextType {
   tasks: Task[];
+  /** true until the first Firestore snapshot arrives */
+  tasksLoading: boolean;
+  /** true while the list is served from the local cache (offline) */
+  tasksOffline: boolean;
+  tasksError: Error | null;
   groups: Group[];
   categories: Category[];
   addTask: (task: Omit<Task, 'id' | 'createdAt' | 'userId' | 'completed'>) => Promise<void>;
@@ -57,7 +62,7 @@ export const TaskProvider = ({ children }: { children: ReactNode }) => {
   const [groups, setGroups] = useState<Group[]>([]);
   const [categories, setCategories] = useState<Category[]>(DEFAULT_CATEGORIES);
 
-  const { tasks: personalTasks, refresh: refreshPersonal } = useTaskData(user?.id || null);
+  const { tasks: personalTasks, isLoading: tasksLoading, isOffline: tasksOffline, error: tasksError, refresh: refreshPersonal } = useTaskData(user?.id || null);
   const { groupTasks } = useGroupTasks(user?.id || null, groups);
   const { addTask: addTaskOp, updateTask: updateTaskOp, deleteTask: deleteTaskOp } = useTaskOperations();
   useRecurrence(addTaskOp);
@@ -188,6 +193,9 @@ export const TaskProvider = ({ children }: { children: ReactNode }) => {
   return (
     <TaskContext.Provider value={{
       tasks,
+      tasksLoading,
+      tasksOffline,
+      tasksError,
       groups,
       categories,
       addTask,

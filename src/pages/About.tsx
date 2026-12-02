@@ -1,145 +1,103 @@
-import React from 'react';
+import { Link } from 'react-router-dom';
 import SEO from '@/components/SEO';
 import LandingNav from '@/components/landing/LandingNav';
 import Footer from '@/components/landing/Footer';
-import { Card, CardContent } from '@/components/ui/card';
-import { Users, Lightbulb, Target, Sparkles } from 'lucide-react';
-import { useTheme } from '@/contexts/ThemeContext';
-import { cn } from '@/lib/utils';
+import { Eyebrow, btnPrimary, btnOutline } from '@/components/landing/primitives';
 
-const About = () => {
-  const { theme } = useTheme();
+const PRINCIPLES = [
+  { title: 'Fast to capture', body: 'If adding a task takes effort, it does not happen. You can type it, or speak it on Android, and move on.' },
+  { title: 'Reminders you can trust', body: 'A reminder should arrive when you chose, and repeating tasks should come back on schedule without you re-creating them.' },
+  { title: 'Your data is yours', body: 'You can delete your account and your tasks at any time from Settings.' },
+];
 
-  return (
-    <div className="min-h-screen selection:bg-cyan-500/30 selection:text-cyan-200 overflow-x-hidden relative bg-[#05020c] text-slate-200 transition-colors duration-500 font-sans">
-      <SEO 
-        title="About Us - TaskMate AI"
-        description="Learn more about TaskMate AI, our mission to transform productivity with smart local neural processing, and Chirag Mali."
-      />
-      
-      <LandingNav />
+const AUDIENCE = [
+  ['Students', 'classes, assignments and exams'],
+  ['Professionals', 'work projects and deliverables'],
+  ['Freelancers', 'client tasks and deadlines'],
+  ['Families', 'chores, shopping and shared responsibilities'],
+  ['Anyone building a habit', 'daily routines that stick'],
+];
 
-      {/* Decorative Blob */}
-      <div className="absolute top-0 inset-x-0 h-[600px] bg-gradient-to-b from-[#8B65C8]/10 via-[#4ABFB8]/0 to-transparent blur-[120px] pointer-events-none" />
+const About = () => (
+  <div className="mk min-h-screen overflow-x-hidden bg-white font-body text-slate-700 dark:bg-[#0a0a0f] dark:text-slate-300">
+    <SEO
+      title="About TaskMate AI | Tasks and reminders for real life"
+      description="TaskMate is a task, reminder and goal app for Android, Web and Windows, built and maintained by Chirag Mali in Ahmedabad, India."
+    />
+    <LandingNav />
 
-      <main className="relative z-10 pt-32 pb-20 max-w-4xl mx-auto px-6">
-        <div className="text-center mb-12">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/5 border border-white/10 mb-4 shadow-sm">
-            <Users className="w-4 h-4 text-[#4ABFB8]" />
-            <span className="text-[10px] font-bold uppercase tracking-widest text-[#C4B8E8] font-mono">
-              Our Story & Mission
-            </span>
-          </div>
-          <h1 className="text-4xl sm:text-5xl font-extrabold uppercase tracking-tight text-white mb-4">
-            About TaskMate AI
-          </h1>
-          <p className="text-xs text-[#8B65C8] font-mono uppercase tracking-widest">
-            Reimagining Productivity for the AI Era
-          </p>
-        </div>
+    <main className="mx-auto max-w-3xl px-5 pb-24 pt-28 sm:px-6 sm:pt-32">
+      <header className="mb-14">
+        <Eyebrow>About</Eyebrow>
+        <h1 className="font-display text-balance text-4xl font-semibold leading-[1.1] tracking-tight text-slate-900 dark:text-white sm:text-5xl">
+          Tasks and reminders that keep up with real life
+        </h1>
+        <p className="mt-5 text-lg leading-relaxed text-slate-600 dark:text-slate-400">
+          TaskMate AI helps you capture what you need to do, remembers it for you, and reminds you at the right time. It is free to use on Android, the web and
+          Windows.
+        </p>
+      </header>
 
-        <Card className={cn(
-          "rounded-[3rem] border overflow-hidden shadow-2xl transition-all duration-500 hover:border-[#8B65C8]/30 mb-16",
-          theme === 'dark' 
-            ? "bg-slate-950/40 border-white/5 backdrop-blur-xl" 
-            : "bg-slate-950/60 border-white/5 backdrop-blur-xl"
-        )}>
-          <CardContent className="p-8 sm:p-12 text-left space-y-10">
-            
-            <section className="space-y-4">
-              <h2 className="text-xl font-bold text-white flex items-center gap-3">
-                <span className="w-8 h-8 rounded-lg bg-[#8B65C8]/20 flex items-center justify-center text-[#C4B8E8] text-sm font-mono"><Lightbulb className="w-4 h-4 text-[#C4B8E8]" /></span>
-                The Vision
-              </h2>
-              <div className="pl-11 text-slate-400 text-sm leading-relaxed space-y-3">
-                <p>
-                  TaskMate AI was founded with a singular purpose: to build a productivity system that works as a cognitive extension. Traditional task managers force you to manually organize details, manage calendars, and set reminders, introducing unnecessary cognitive load.
-                </p>
-                <p>
-                  We believe technology should adapt to your schedule, energy level, and workflow. By using local intelligence models, TaskMate AI surfaces actions, voice transcripts, and contextual reminders automatically.
-                </p>
-              </div>
-            </section>
+      <section aria-labelledby="who" className="border-t border-slate-200 py-10 dark:border-white/10">
+        <h2 id="who" className="font-display text-2xl font-semibold text-slate-900 dark:text-white">Who builds it</h2>
+        <p className="mt-4 leading-relaxed text-slate-600 dark:text-slate-400">
+          TaskMate AI is built and maintained by <strong className="font-semibold text-slate-900 dark:text-white">Chirag Mali</strong> in Ahmedabad, India.
+          The aim is simple: make capturing tasks quick, make reminders dependable, and keep the app clear enough that you actually enjoy opening it.
+        </p>
+      </section>
 
-            <section className="space-y-4">
-              <h2 className="text-xl font-bold text-white flex items-center gap-3">
-                <span className="w-8 h-8 rounded-lg bg-[#4ABFB8]/20 flex items-center justify-center text-[#4ABFB8] text-sm font-mono"><Target className="w-4 h-4 text-[#4ABFB8]" /></span>
-                Developed by Chirag Mali
-              </h2>
-              <div className="pl-11 text-slate-400 text-sm leading-relaxed space-y-3">
-                <p>
-                  TaskMate AI is built and maintained by <strong>Chirag Mali</strong>, dedicated to designing next-generation business tools, real-time databases, and interactive AI software.
-                </p>
-                <p>
-                  Our office is based in Ahmedabad, India. We are passionate about creating software that prioritizes user speed, elegant visual aesthetics, and local-first data integrity.
-                </p>
-              </div>
-            </section>
+      <section aria-labelledby="principles" className="border-t border-slate-200 py-10 dark:border-white/10">
+        <h2 id="principles" className="font-display text-2xl font-semibold text-slate-900 dark:text-white">What we care about</h2>
+        <dl className="mt-6 space-y-6">
+          {PRINCIPLES.map((p) => (
+            <div key={p.title}>
+              <dt className="font-semibold text-slate-900 dark:text-white">{p.title}</dt>
+              <dd className="mt-1 leading-relaxed text-slate-600 dark:text-slate-400">{p.body}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
 
-            <section className="space-y-4">
-              <h2 className="text-xl font-bold text-white flex items-center gap-3">
-                <span className="w-8 h-8 rounded-lg bg-[#F0607A]/20 flex items-center justify-center text-[#F0607A] text-sm font-mono"><Sparkles className="w-4 h-4 text-[#F0607A]" /></span>
-                Core Principles
-              </h2>
-              <div className="pl-11 text-slate-400 text-sm leading-relaxed space-y-3">
-                <p>
-                  <strong>Local Intelligence first:</strong> Transcribe voice entries and organize daily schedules locally on your hardware to respect your absolute privacy constraints.
-                </p>
-                <p>
-                  <strong>Seamless Integration:</strong> Synchronize with systems like Google Calendar and real-time team circle notifications to stay aligned effortlessly.
-                </p>
-                <p>
-                  <strong>Vibrant Design Aesthetics:</strong> Combine dynamic layouts, responsive dark modes, and premium glassmorphism interfaces to make daily planning an engaging experience.
-                </p>
-              </div>
-            </section>
+      <section aria-labelledby="for" className="border-t border-slate-200 py-10 dark:border-white/10">
+        <h2 id="for" className="font-display text-2xl font-semibold text-slate-900 dark:text-white">Who it is for</h2>
+        <ul className="mt-6 space-y-3">
+          {AUDIENCE.map(([who, what]) => (
+            <li key={who} className="leading-relaxed text-slate-600 dark:text-slate-400">
+              <strong className="font-semibold text-slate-900 dark:text-white">{who}</strong>, managing {what}.
+            </li>
+          ))}
+        </ul>
+      </section>
 
-            <section className="space-y-4">
-              <h2 className="text-xl font-bold text-white flex items-center gap-3">
-                <span className="w-8 h-8 rounded-lg bg-[#F5A87B]/20 flex items-center justify-center text-[#F5A87B] text-sm font-mono">✓</span>
-                Perfect For
-              </h2>
-              <ul className="pl-11 text-slate-400 text-sm space-y-2 list-disc list-inside">
-                <li><strong>Students</strong> managing classes, assignments, and exams</li>
-                <li><strong>Professionals</strong> tracking work projects and deliverables</li>
-                <li><strong>Freelancers</strong> organizing client tasks and deadlines</li>
-                <li><strong>Families</strong> managing chores and shared responsibilities</li>
-                <li><strong>Habit Builders</strong> creating productive daily routines</li>
-              </ul>
-            </section>
+      <section aria-labelledby="inside" className="border-t border-slate-200 py-10 dark:border-white/10">
+        <h2 id="inside" className="font-display text-2xl font-semibold text-slate-900 dark:text-white">What is inside</h2>
+        <ul className="mt-6 grid gap-x-8 gap-y-3 sm:grid-cols-2">
+          {[
+            'Tasks with dates, priorities and subtasks',
+            'Reminders and repeating tasks',
+            'Notes, including shared notes',
+            'Group tasks with invite codes',
+            'Focus timer and analytics',
+            'Life milestones and achievements',
+            'Voice to task and home screen widgets on Android',
+            'Calendar sync, 6 languages and several themes',
+          ].map((x) => (
+            <li key={x} className="flex gap-3 leading-relaxed text-slate-600 dark:text-slate-400">
+              <span className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#8B65C8]" aria-hidden="true" />
+              {x}
+            </li>
+          ))}
+        </ul>
+      </section>
 
-            <section className="space-y-4">
-              <h2 className="text-xl font-bold text-white flex items-center gap-3">
-                <span className="w-8 h-8 rounded-lg bg-[#4ABFB8]/20 flex items-center justify-center text-[#4ABFB8] text-sm font-mono">★</span>
-                Why Choose TaskMate?
-              </h2>
-              <div className="pl-11 text-slate-400 text-sm grid grid-cols-1 md:grid-cols-2 gap-4">
-                <ul className="space-y-2 list-disc list-inside">
-                  <li>Tasks, Notes & Life Milestones in one place</li>
-                  <li>Voice input, calendar sync & widgets</li>
-                  <li>Personal and Group Collaboration</li>
-                  <li>Smart recurring reminders</li>
-                  <li>AI-powered productivity tools</li>
-                  <li>Clean, responsive, fast UI</li>
-                </ul>
-                <ul className="space-y-2 list-disc list-inside">
-                  <li>Multiple themes and customization</li>
-                  <li>Cloud backup with offline-first support</li>
-                  <li>Lightweight and battery-friendly</li>
-                  <li>Cross-platform sync (Mobile & Web)</li>
-                  <li>Support & Feedback Center</li>
-                  <li>Completely free with powerful features</li>
-                </ul>
-              </div>
-            </section>
+      <div className="flex flex-col gap-3 border-t border-slate-200 pt-10 dark:border-white/10 sm:flex-row">
+        <Link to="/auth" className={btnPrimary}>Get started free</Link>
+        <Link to="/contact" className={btnOutline}>Contact us</Link>
+      </div>
+    </main>
 
-          </CardContent>
-        </Card>
-      </main>
-
-      <Footer />
-    </div>
-  );
-};
+    <Footer />
+  </div>
+);
 
 export default About;

@@ -38,7 +38,8 @@ import { safeParseDate } from '@/lib/dateUtils';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
-import { fcmService } from '@/services/fcmService';
+import { useNotificationPermission } from '@/hooks/useNotificationPermission';
+import ReminderPermissionNotice from '@/components/notifications/ReminderPermissionNotice';
 import { GroupMemberProfile } from '@/types/task';
 import { AIService } from '@/services/aiService';
 import { Sparkles, Wand2, BrainCircuit, Zap, Check, CheckCircle2 } from 'lucide-react';
@@ -94,7 +95,7 @@ const TaskDialog = ({ open, onOpenChange, task, groupId, onSave }: TaskDialogPro
   const [reminderHour, setReminderHour] = useState<string>('12');
   const [reminderMinute, setReminderMinute] = useState<string>('00');
   const [reminderPeriod, setReminderPeriod] = useState<'AM' | 'PM'>('AM');
-  const [notificationPermission, setNotificationPermission] = useState<NotificationPermission>('default');
+  const perm = useNotificationPermission();
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [showTimePicker, setShowTimePicker] = useState(false);
   const [tempTime, setTempTime] = useState<Date | null>(null);
@@ -106,13 +107,6 @@ const TaskDialog = ({ open, onOpenChange, task, groupId, onSave }: TaskDialogPro
   const [isSaving, setIsSaving] = useState(false);
   const [isEnhancing, setIsEnhancing] = useState(false);
   const { toast } = useToast();
-
-  // Check notification permission on mount
-  useEffect(() => {
-    if ('Notification' in window) {
-      setNotificationPermission(Notification.permission);
-    }
-  }, []);
 
   // Load task data into form when editing
   useEffect(() => {
@@ -199,36 +193,13 @@ const TaskDialog = ({ open, onOpenChange, task, groupId, onSave }: TaskDialogPro
     }
   }, [open, task, tasks.length]);
 
-  // Request notification permission
-  const requestNotificationPermission = async () => {
-    if ('Notification' in window) {
-      try {
-        const permission = await Notification.requestPermission();
-        setNotificationPermission(permission);
-        return permission === 'granted';
-      } catch (error) {
-        console.error('Error requesting notification permission:', error);
-        return false;
-      }
+  // Open the reminder picker only when notifications are allowed (asks the browser first if not decided)
+  const openReminder = async () => {
+    const state = perm.state === 'granted' ? 'granted' : await perm.request();
+    if (state === 'granted') {
+      void perm.ensureToken();
+      setShowDatePicker(true);
     }
-    return false;
-  };
-
-  // Handle opening reminder picker
-  const handleOpenReminderPicker = async () => {
-    if ('Notification' in window) {
-      if (Notification.permission === 'default') {
-        // Request permission - this will show browser's native prompt
-        const granted = await requestNotificationPermission();
-        if (!granted) {
-          return false; // User denied or dismissed
-        }
-      } else if (Notification.permission === 'denied') {
-        // Permission was previously denied
-        return false; // Let the UI show the warning message
-      }
-    }
-    return true;
   };
 
   // Date picker: set date, then open time picker
@@ -316,6 +287,14 @@ const TaskDialog = ({ open, onOpenChange, task, groupId, onSave }: TaskDialogPro
 
   const handleSave = async () => {
     if (!title.trim() || isSaving) return;
+
+    // A new or changed reminder needs notification permission (an unchanged one is kept as is)
+    const before = task?.reminder ? new Date(task.reminder).getTime() : null;
+    const after = reminder instanceof Date && !isNaN(reminder.getTime()) ? reminder.getTime() : null;
+    if (after !== null && after !== before && perm.state !== 'granted') {
+      toast({ title: 'Allow notifications to set a reminder', description: 'Reminders are delivered as notifications, so the browser must allow them.', variant: 'destructive' });
+      return;
+    }
 
     setIsSaving(true);
     try {
@@ -452,7 +431,7 @@ const TaskDialog = ({ open, onOpenChange, task, groupId, onSave }: TaskDialogPro
         {/* Action Buttons at Top */}
         <div className="flex flex-col sm:flex-row gap-2 sm:gap-3 py-3 sm:py-4 border-b border-[var(--border-default)]">
           <Button 
-            className="flex-1 w-full sm:w-auto text-sm sm:text-base gap-2 bg-[var(--brand-gradient)] text-white hover:brightness-105 rounded-full shadow-sm font-semibold h-10" 
+            className="flex-1 w-full sm:w-auto text-sm sm:text-base gap-2 bg-[#7a54b8] text-white hover:bg-[#6a47a6] rounded-lg font-semibold h-10" 
             onClick={handleSave} 
             disabled={!title.trim() || isSaving}
           >
@@ -691,71 +670,30 @@ const TaskDialog = ({ open, onOpenChange, task, groupId, onSave }: TaskDialogPro
               <Button
                 type="button"
                 variant="outline"
+                disabled={perm.state === 'checking' || perm.state === 'unsupported' || (perm.state === 'denied' && !reminder)}
                 className={cn(
                   "flex-1 justify-start text-left font-normal",
                   !reminder && "text-muted-foreground"
                 )}
-                onClick={async () => {
-                  // Open picker first for better UX
-                  setShowDatePicker(true);
-
-                  // Then handle permissions/token registration in background
-                  if ('Notification' in window && user) {
-                    if (Notification.permission === 'default') {
-                      try {
-                        const permission = await Notification.requestPermission();
-                        setNotificationPermission(permission);
-                        if (permission === 'granted') {
-                          await fcmService.requestPermissionAndGetToken(user.id);
-                        }
-                      } catch (error) {
-                        console.error('Error requesting permission:', error);
-                      }
-                    } else if (Notification.permission === 'granted') {
-                      const token = fcmService.getCurrentToken();
-                      if (!token) {
-                        await fcmService.requestPermissionAndGetToken(user.id);
-                      }
-                    }
-                  }
-                }}
+                onClick={() => (perm.state === 'denied' ? void perm.recheck() : void openReminder())}
               >
                 <Bell className="mr-2 h-4 w-4" />
                 {reminder ? format(reminder, 'PPP p') : 'Set a reminder'}
               </Button>
-              {reminder && (
+              {reminder && perm.state === 'granted' && (
                 <Button
                   type="button"
                   variant="outline"
                   size="icon"
+                  aria-label="Change reminder time"
                   onClick={() => setShowTimePicker(true)}
                 >
                   <Bell className="h-4 w-4" />
                 </Button>
               )}
             </div>
-            {notificationPermission === 'denied' && (
-              <div className="text-xs p-3 border border-destructive/20 bg-destructive/5 rounded-md">
-                <p className="text-destructive font-medium mb-1">⚠️ Notifications Blocked</p>
-                <p className="text-muted-foreground">
-                  To receive reminders, enable notifications in your browser settings:
-                </p>
-                <ol className="text-muted-foreground mt-1 ml-4 list-decimal text-[11px]">
-                  <li>Click the lock/info icon in the address bar</li>
-                  <li>Find "Notifications" and change to "Allow"</li>
-                  <li>Refresh the page</li>
-                </ol>
-              </div>
-            )}
-            {notificationPermission === 'default' && !reminder && (
-              <p className="text-xs text-muted-foreground">
-                💡 You'll be asked to allow notifications when setting a reminder
-              </p>
-            )}
+            <ReminderPermissionNotice state={perm.state} browser={perm.browser} hasReminder={!!reminder} onAllow={() => void openReminder()} onRecheck={() => void perm.recheck()} />
           </div>
-
-
-
 
           {/* Priority - Matching Flutter order */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">

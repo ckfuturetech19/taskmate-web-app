@@ -1,0 +1,24 @@
+const puppeteer=require('puppeteer-core');
+const sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
+const setPro=async(uid,v)=>{const r=await fetch(`http://127.0.0.1:8085/v1/projects/demo-taskmate-web/databases/(default)/documents/users/${uid}?updateMask.fieldPaths=isPro`,{method:'PATCH',headers:{Authorization:'Bearer owner','content-type':'application/json'},body:JSON.stringify({fields:{isPro:{booleanValue:v}}})});return r.status;};
+(async()=>{
+ require('child_process').execSync('node scripts/seed-emulator.mjs',{cwd:'C:/project/TaskMate Project/taskmate-web-app',stdio:'ignore'});
+ const l=await (await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo-key',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email:'free@taskmate.test',password:'LocalTest#2026',returnSecureToken:true})})).json();
+ const uid=l.localId;
+ const b=await puppeteer.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:'new',args:['--no-sandbox']});
+ const p=await b.newPage(); await p.setViewport({width:1280,height:800});
+ await p.goto('http://localhost:5191/auth',{waitUntil:'networkidle2'}); await p.waitForSelector('input[type=email]');
+ await p.type('input[type=email]','free@taskmate.test'); await p.type('input[type=password]','LocalTest#2026'); await p.keyboard.press('Enter');
+ await p.waitForFunction(()=>location.pathname==='/dashboard'); await p.goto('http://localhost:5191/tasks',{waitUntil:'networkidle2'});
+ const state=()=>p.evaluate(()=>({badge:document.querySelector('header').innerText.replace(/\n/g,' '),checkboxes:document.querySelectorAll('[role=checkbox]').length,addPro:/PRO/.test([...document.querySelectorAll('header button')].find(b=>/Add task/.test(b.innerText))?.innerText||'')}));
+ await p.waitForFunction(()=>/Free/.test(document.querySelector('header').innerText),{timeout:40000});
+ console.log('before  ',JSON.stringify(await state()));
+ console.log('PATCH isPro=true ->',await setPro(uid,true)); await sleep(2500);
+ console.log('after up',JSON.stringify(await state()));
+ const created=await p.evaluate(async()=>{const r=await import('/src/data/repos.ts');const {db,auth}=await import('/src/lib/firebase.ts');try{await r.createTask({db,uid:auth.currentUser.uid},{title:'live pro'});return 'created'}catch(e){return e.name}});
+ console.log('create as upgraded user:',created);
+ console.log('PATCH isPro=false ->',await setPro(uid,false)); await sleep(2500);
+ console.log('after dn',JSON.stringify(await state()));
+ const denied=await p.evaluate(async()=>{const r=await import('/src/data/repos.ts');const {db,auth}=await import('/src/lib/firebase.ts');try{await r.createTask({db,uid:auth.currentUser.uid},{title:'x'});return 'created'}catch(e){return e.name}});
+ console.log('create after downgrade:',denied);
+ await b.close();})();

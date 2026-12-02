@@ -1,364 +1,201 @@
-import { useState, useEffect, useMemo } from 'react';
-import { useAuth } from '@/contexts/AuthContext';
-import { useTaskContext } from '@/contexts/TaskContext';
-import { Button } from '@/components/ui/button';
-import { Timer, Play, Pause, RotateCcw, Clock as ClockIcon, Brain, Zap, Plus } from 'lucide-react';
-import { cn } from '@/lib/utils';
-import { format } from 'date-fns';
-import PremiumGate from '@/components/premium/PremiumGate';
-import { motion, AnimatePresence } from 'framer-motion';
-import { Task } from '@/types/task';
+import { useEffect, useState } from 'react';
+import { Brain, CheckCircle2, Circle, Clock as ClockIcon, Flag, Lock, Pause, PictureInPicture2, Play, RotateCcw, Timer } from 'lucide-react';
 import AppLayout from '@/components/app/AppLayout';
+import { Panel, PanelHeader, btnPrimary, btnSecondary } from '@/components/app/kit';
+import { useFocus, type FocusMode } from '@/contexts/FocusContext';
+import { useEntitlement } from '@/contexts/EntitlementContext';
+import { useTaskContext } from '@/contexts/TaskContext';
+import { useUpgradeGate } from '@/components/premium/UpgradeGate';
+import { formatClock, isTaskTimerLive, workSecondsFor } from '@/lib/focusTimer';
+import { cn } from '@/lib/utils';
 
-type TimerMode = 'clock' | 'pomodoro' | 'stopwatch';
-
-const POMO_WORK = 25 * 60;
-const POMO_BREAK = 5 * 60;
+const useNow = () => {
+  const [n, setN] = useState(() => new Date());
+  useEffect(() => { const id = setInterval(() => setN(new Date()), 1000); return () => clearInterval(id); }, []);
+  return n;
+};
 
 const Clock = () => {
-  const { user } = useAuth();
-  const { getPersonalTasks, updateTask } = useTaskContext();
-  const personalTasks = getPersonalTasks();
+  const f = useFocus();
+  const { entitlement } = useEntitlement();
+  const { tasks, getPersonalTasks, toggleTaskComplete } = useTaskContext();
+  const { openGate, handleError } = useUpgradeGate();
+  const clock = useNow();
+  const isPro = entitlement.isPro;
+  const pending = getPersonalTasks().filter((t) => !t.isCompleted);
 
-  const [mode, setMode] = useState<TimerMode>(() => (localStorage.getItem('focus_mode') as TimerMode) || 'clock');
-  const [isRunning, setIsRunning] = useState(false);
-  const [currentTime, setCurrentTime] = useState(new Date());
-  const [pomoSeconds, setPomoSeconds] = useState(POMO_WORK);
-  const [isWork, setIsWork] = useState(true);
-  const [selectedTask, setSelectedTask] = useState<Task | null>(null);
-  const [stopwatchSeconds, setStopwatchSeconds] = useState(0);
-  const [lapTimes, setLapTimes] = useState<number[]>([]);
+  const openProGate = () =>
+    openGate({ kind: 'feature', name: 'Task Pomodoro', description: 'Pomodoro sessions are linked to your tasks and save their focus state, so they are part of Pro. The Clock and Stopwatch are free for everyone.' });
 
-  // Clock tick
-  useEffect(() => {
-    const id = setInterval(() => setCurrentTime(new Date()), 1000);
-    return () => clearInterval(id);
-  }, []);
-
-  // Timer logic
-  useEffect(() => {
-    if (!isRunning) return;
-    const id = setInterval(() => {
-      if (mode === 'stopwatch') {
-        setStopwatchSeconds(p => p + 1);
-      } else if (mode === 'pomodoro') {
-        setPomoSeconds(prev => {
-          if (prev <= 1) {
-            setIsRunning(false);
-            if (selectedTask?.id) updateTask(selectedTask.id, { isCompleted: true, focusTimerRemainingSeconds: 0 });
-            setIsWork(w => !w);
-            return isWork ? POMO_BREAK : POMO_WORK;
-          }
-          return prev - 1;
-        });
-      }
-    }, 1000);
-    return () => clearInterval(id);
-  }, [isRunning, mode, isWork, selectedTask]);
-
-  const formatTime = (secs: number) => {
-    const h = Math.floor(secs / 3600);
-    const m = Math.floor((secs % 3600) / 60).toString().padStart(2, '0');
-    const s = (secs % 60).toString().padStart(2, '0');
-    return h > 0 ? `${h}:${m}:${s}` : `${m}:${s}`;
-  };
-
-  const reset = () => {
-    setIsRunning(false);
-    if (mode === 'pomodoro') { setPomoSeconds(POMO_WORK); setIsWork(true); }
-    if (mode === 'stopwatch') { setStopwatchSeconds(0); setLapTimes([]); }
-  };
-
-  const pomoProgress = (POMO_WORK - pomoSeconds) / POMO_WORK;
-  const focusTasks = useMemo(() => personalTasks.filter(t => !t.isCompleted), [personalTasks]);
-
-  const modes = [
-    { key: 'clock' as TimerMode, label: 'Clock', icon: ClockIcon, color: '#7B2FBE' },
-    { key: 'pomodoro' as TimerMode, label: 'Pomodoro', icon: Brain, color: '#7B2FBE' },
-    { key: 'stopwatch' as TimerMode, label: 'Stopwatch', icon: Timer, color: '#00C9A7' },
+  const modes: Array<{ key: FocusMode; label: string; icon: typeof Timer; locked?: boolean }> = [
+    { key: 'clock', label: 'Clock', icon: ClockIcon },
+    { key: 'pomodoro', label: 'Pomodoro', icon: Brain, locked: !isPro },
+    { key: 'stopwatch', label: 'Stopwatch', icon: Timer },
   ];
 
-  const activeMode = modes.find(m => m.key === mode)!;
+  const pipBtn = f.pip.supported && (
+    <button type="button" onClick={f.pip.toggle} className={btnSecondary} aria-pressed={f.pip.active}>
+      <PictureInPicture2 className="h-4 w-4" aria-hidden="true" />
+      <span className="max-sm:sr-only">{f.pip.active ? 'Close mini window' : 'Picture-in-Picture'}</span>
+    </button>
+  );
+
+  const pomoLocked = f.mode === 'pomodoro' && !isPro;
+  const running = f.mode === 'pomodoro' ? f.pomo.status === 'running' : f.sw.status === 'running';
+  const phaseTotal = f.pomo.totalSec || 1;
+  const progress = Math.min(1, Math.max(0, 1 - f.pomo.secondsLeft / phaseTotal));
+  const R = 88;
 
   return (
-    <AppLayout title="Clock">
-      <PremiumGate feature="Clock & Focus" description="Access timers, Pomodoro sessions, and focus tracking." variant="dialog">
-        <div className="space-y-6 pb-8">
-
-          {/* Page title */}
-          <div>
-            <h1 className="text-[22px] font-bold text-[var(--text-primary)]">Clock & Focus</h1>
-            <p className="text-[13px] text-[var(--text-muted)] mt-0.5">Track time, run Pomodoro sessions, and stay focused</p>
+    <AppLayout title="Focus" actions={pipBtn}>
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <Panel className="overflow-hidden">
+          <div role="tablist" aria-label="Focus mode" className="flex border-b border-slate-200 dark:border-white/10">
+            {modes.map(({ key, label, icon: Icon, locked }) => (
+              <button
+                key={key}
+                role="tab"
+                aria-selected={f.mode === key}
+                onClick={() => f.setMode(key)}
+                className={cn(
+                  'relative flex h-12 flex-1 items-center justify-center gap-2 text-sm font-medium transition-colors',
+                  f.mode === key ? 'text-slate-900 dark:text-white' : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200',
+                )}
+              >
+                <Icon className="h-4 w-4" aria-hidden="true" />
+                {label}
+                {locked && <span className="flex items-center gap-1 rounded bg-[#7a54b8]/10 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-[#6a47a6] dark:bg-[#b79cff]/10 dark:text-[#b79cff]"><Lock className="h-3 w-3" aria-label="Pro" /><span className="max-sm:hidden">PRO</span></span>}
+                {f.mode === key && <span className="absolute inset-x-0 bottom-0 h-0.5 bg-[#7a54b8] dark:bg-[#b79cff]" />}
+              </button>
+            ))}
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-5">
-
-            <div className="bg-[var(--bg-card)] border border-[var(--border-default)] rounded-[12px] overflow-hidden shadow-[var(--shadow-card)]">
-
-              {/* Mode tabs at top */}
-              <div className="flex border-b border-[var(--border-default)] bg-[var(--bg-base)]">
-                {modes.map(({ key, label, icon: Icon }) => (
-                  <button
-                    key={key}
-                    onClick={() => { setMode(key); setIsRunning(false); }}
-                    className={cn(
-                      "flex-1 flex items-center justify-center gap-2 py-3 text-[13px] font-medium transition-all duration-200 relative",
-                      mode === key
-                        ? "text-[var(--text-primary)] bg-[var(--bg-card)]"
-                        : "text-[var(--text-muted)] hover:text-[var(--text-secondary)] hover:bg-[var(--bg-card-hover)]"
-                    )}
-                  >
-                    <Icon className={cn("h-4 w-4", mode === key ? "text-[#7B2FBE]" : "")} />
-                    {label}
-                    {mode === key && (
-                      <motion.div
-                        layoutId="tab-underline"
-                        className="absolute bottom-0 left-0 right-0 h-[2px] bg-[#7B2FBE]"
-                        transition={{ type: 'spring', stiffness: 400, damping: 35 }}
-                      />
-                    )}
-                  </button>
-                ))}
-              </div>
-
-              {/* Timer body */}
-              <div className="flex flex-col items-center justify-center py-16 px-8 relative min-h-[380px]">
-                {/* Subtle bg glow */}
-                <div
-                  className="absolute inset-0 pointer-events-none opacity-[0.04]"
-                  style={{ background: `radial-gradient(ellipse at center, #7B2FBE 0%, transparent 70%)` }}
-                />
-
-                <AnimatePresence mode="wait">
-                  <motion.div
-                    key={mode}
-                    initial={{ opacity: 0, y: 12 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -12 }}
-                    transition={{ duration: 0.22, ease: [0.25, 0.46, 0.45, 0.94] }}
-                    className="flex flex-col items-center relative z-10"
-                  >
-                    {/* === CLOCK MODE === */}
-                    {mode === 'clock' && (
-                      <div className="text-center">
-                        <div className="flex items-baseline gap-1 justify-center">
-                          <span className="text-[80px] sm:text-[100px] font-bold tabular-nums text-[var(--text-primary)] leading-none tracking-tight">
-                            {format(currentTime, 'HH')}
-                          </span>
-                          <motion.span
-                            animate={{ opacity: [1, 0.2, 1] }}
-                            transition={{ repeat: Infinity, duration: 1.4, ease: 'easeInOut' }}
-                            className="text-[70px] sm:text-[90px] font-bold text-[var(--text-muted)] leading-none"
-                          >:</motion.span>
-                          <span className="text-[80px] sm:text-[100px] font-bold tabular-nums text-[var(--text-primary)] leading-none tracking-tight">
-                            {format(currentTime, 'mm')}
-                          </span>
-                        </div>
-                        <p className="text-[14px] text-[var(--text-muted)] mt-4 font-medium">
-                          {format(currentTime, 'EEEE, MMMM do')}
-                        </p>
-                        <p className="text-[12px] text-[var(--text-muted)] mt-1">
-                          {Intl.DateTimeFormat().resolvedOptions().timeZone}
-                        </p>
-                      </div>
-                    )}
-
-                    {/* === POMODORO MODE === */}
-                    {mode === 'pomodoro' && (
-                      <div className="flex flex-col items-center gap-5">
-                        {/* SVG progress ring */}
-                        <div className="relative h-[200px] w-[200px]">
-                          <svg className="w-full h-full -rotate-90" viewBox="0 0 200 200">
-                            {/* Track */}
-                            <circle cx="100" cy="100" r="88" fill="none" stroke="var(--bg-base)" strokeWidth="8" />
-                            {/* Progress */}
-                            <motion.circle
-                              cx="100" cy="100" r="88" fill="none"
-                              stroke="#7B2FBE"
-                              strokeWidth="8"
-                              strokeLinecap="round"
-                              strokeDasharray={`${2 * Math.PI * 88}`}
-                              animate={{ strokeDashoffset: `${2 * Math.PI * 88 * (1 - pomoProgress)}` }}
-                              transition={{ duration: 0.8, ease: 'linear' }}
-                            />
-                          </svg>
-                          {/* Center content */}
-                          <div className="absolute inset-0 flex flex-col items-center justify-center">
-                            <span className="text-[36px] font-bold tabular-nums text-[var(--text-primary)] leading-none tracking-tight">
-                              {formatTime(pomoSeconds)}
-                            </span>
-                            <span className={cn(
-                              "text-[11px] font-semibold mt-2 px-2 py-0.5 rounded-full",
-                              isWork
-                                ? "bg-[#7B2FBE]/10 text-[#7B2FBE]"
-                                : "bg-[#00C9A7]/10 text-[#00C9A7]"
-                            )}>
-                              {isWork ? 'WORK' : 'BREAK'}
-                            </span>
-                          </div>
-                        </div>
-
-                        {selectedTask && (
-                          <div className="text-center">
-                            <p className="text-[12px] text-[var(--text-muted)]">Focusing on</p>
-                            <p className="text-[14px] font-semibold text-[var(--text-primary)] mt-0.5 max-w-[240px] truncate">
-                              {selectedTask.title}
-                            </p>
-                          </div>
-                        )}
-                      </div>
-                    )}
-
-                    {/* === STOPWATCH MODE === */}
-                    {mode === 'stopwatch' && (
-                      <div className="flex flex-col items-center gap-4 w-full">
-                        <span className="text-[72px] sm:text-[88px] font-bold tabular-nums text-[var(--text-primary)] leading-none tracking-tight">
-                          {formatTime(stopwatchSeconds)}
-                        </span>
-                        {lapTimes.length > 0 && (
-                          <div className="w-full max-w-[280px] space-y-1.5 max-h-[120px] overflow-y-auto">
-                            {[...lapTimes].reverse().map((lap, i) => (
-                              <div key={i} className="flex justify-between items-center text-[12px] px-3 py-1.5 rounded-lg bg-[var(--bg-base)]">
-                                <span className="text-[var(--text-muted)]">Lap {lapTimes.length - i}</span>
-                                <span className="font-semibold text-[var(--text-primary)] tabular-nums">{formatTime(lap)}</span>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </motion.div>
-                </AnimatePresence>
-              </div>
-
-              {/* Control bar at bottom */}
-              {mode !== 'clock' && (
-                <div className="border-t border-[var(--border-default)] bg-[var(--bg-base)] px-8 py-4 flex items-center justify-center gap-3">
-                  <Button
-                    variant="ghost"
-                    onClick={reset}
-                    className="h-10 px-5 rounded-xl border border-[var(--border-default)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] text-[13px] font-medium"
-                  >
-                    <RotateCcw className="h-3.5 w-3.5 mr-2" /> Reset
-                  </Button>
-
-                  {mode === 'stopwatch' && (
-                    <Button
-                      variant="ghost"
-                      onClick={() => isRunning && setLapTimes(p => [...p, stopwatchSeconds])}
-                      disabled={!isRunning}
-                      className="h-10 px-5 rounded-xl border border-[var(--border-default)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] text-[13px] font-medium disabled:opacity-40"
-                    >
-                      Lap
-                    </Button>
-                  )}
-
-                  <Button
-                    disabled={mode === 'pomodoro' && !selectedTask}
-                    onClick={() => setIsRunning(!isRunning)}
-                    className="h-10 px-8 rounded-xl text-[13px] font-semibold text-white disabled:opacity-50"
-                    style={{ background: isRunning ? '#6B7280' : '#7B2FBE' }}
-                  >
-                    {isRunning ? <Pause className="h-4 w-4 mr-2" /> : <Play className="h-4 w-4 mr-2" />}
-                    {isRunning ? 'Pause' : 'Start'}
-                  </Button>
-
-                  {mode === 'pomodoro' && (
-                    <Button
-                      variant="ghost"
-                      onClick={() => setPomoSeconds(p => p + 60)}
-                      className="h-10 px-5 rounded-xl border border-[var(--border-default)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] text-[13px] font-medium"
-                    >
-                      +1 min
-                    </Button>
-                  )}
-                </div>
-              )}
-            </div>
-
-            {/* ===== RIGHT: Sidebar Panel ===== */}
-            <div className="space-y-4">
-
-              {/* Pomodoro task picker */}
-              {mode === 'pomodoro' && (
-                <div className="bg-[var(--bg-card)] border border-[var(--border-default)] rounded-[12px] p-4 shadow-[var(--shadow-card)]">
-                  <div className="flex items-center justify-between mb-3">
-                    <h3 className="text-[13px] font-semibold text-[var(--text-primary)]">Focus Task</h3>
-                    <span className="text-[11px] text-[var(--text-muted)]">{focusTasks.length} available</span>
-                  </div>
-                  <div className="space-y-1.5 max-h-[220px] overflow-y-auto pr-0.5">
-                    {focusTasks.length > 0 ? focusTasks.map(task => (
-                      <button
-                        key={task.id}
-                        onClick={() => { setSelectedTask(task); setPomoSeconds(POMO_WORK); setIsRunning(false); }}
-                        className={cn(
-                          "w-full p-3 rounded-xl border text-left transition-all duration-150 group",
-                          selectedTask?.id === task.id
-                            ? "border-[#7B2FBE]/40 bg-[#7B2FBE]/6"
-                            : "border-[var(--border-default)] hover:border-[#7B2FBE]/25 hover:bg-[var(--bg-card-hover)]"
-                        )}
-                      >
-                        <div className="flex items-start gap-2.5">
-                          <div className={cn(
-                            "h-4 w-4 mt-0.5 rounded-full border-2 shrink-0 transition-colors",
-                            selectedTask?.id === task.id ? "border-[#7B2FBE] bg-[#7B2FBE]" : "border-[var(--border-strong)]"
-                          )} />
-                          <div>
-                            <p className={cn("text-[13px] font-medium leading-tight", selectedTask?.id === task.id ? "text-[var(--text-primary)]" : "text-[var(--text-secondary)]")}>
-                              {task.title}
-                            </p>
-                            <p className="text-[11px] text-[var(--text-muted)] mt-0.5">25 min session</p>
-                          </div>
-                        </div>
-                      </button>
-                    )) : (
-                      <div className="text-center py-6">
-                        <p className="text-[12px] text-[var(--text-muted)]">No tasks available</p>
-                        <p className="text-[11px] text-[var(--text-muted)] mt-0.5">Create a task first</p>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {/* Quick stats */}
-              <div className="bg-[var(--bg-card)] border border-[var(--border-default)] rounded-[12px] p-4 shadow-[var(--shadow-card)]">
-                <h3 className="text-[13px] font-semibold text-[var(--text-primary)] mb-3">Today's Focus</h3>
-                <div className="grid grid-cols-2 gap-3">
-                  {[
-                    { label: 'Sessions', value: '0', icon: Brain, color: '#7B2FBE' },
-                    { label: 'Focus time', value: '0m', icon: Timer, color: '#00C9A7' },
-                    { label: 'Tasks done', value: personalTasks.filter(t => t.isCompleted).length.toString(), icon: Zap, color: '#FFB300' },
-                    { label: 'Pending', value: personalTasks.filter(t => !t.isCompleted).length.toString(), icon: ClockIcon, color: '#7B2FBE' },
-                  ].map(({ label, value, icon: Icon, color }) => (
-                    <div key={label} className="bg-[var(--bg-base)] rounded-xl p-3 flex flex-col gap-1.5">
-                      <div className="h-7 w-7 rounded-lg flex items-center justify-center" style={{ backgroundColor: `${color}15` }}>
-                        <Icon className="h-3.5 w-3.5" style={{ color }} />
-                      </div>
-                      <span className="text-[20px] font-bold text-[var(--text-primary)] leading-none">{value}</span>
-                      <span className="text-[11px] text-[var(--text-muted)]">{label}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Mode info card */}
-              <div className="bg-[var(--bg-card)] border border-[var(--border-default)] rounded-[12px] p-4 shadow-[var(--shadow-card)]">
-                <h3 className="text-[13px] font-semibold text-[var(--text-primary)] mb-2">
-                  {mode === 'clock' && 'World Clock'}
-                  {mode === 'pomodoro' && 'Pomodoro Method'}
-                  {mode === 'stopwatch' && 'Stopwatch'}
-                </h3>
-                <p className="text-[12px] text-[var(--text-muted)] leading-relaxed">
-                  {mode === 'clock' && `Your local time in ${Intl.DateTimeFormat().resolvedOptions().timeZone}. All task deadlines are calculated in this timezone.`}
-                  {mode === 'pomodoro' && 'Work in focused 25-minute sprints, then take a 5-minute break. Select a task above to track your progress automatically.'}
-                  {mode === 'stopwatch' && 'Measure elapsed time precisely. Use Lap to record split times without stopping the timer.'}
+          <div role="tabpanel" className="flex min-h-[360px] flex-col items-center justify-center px-6 py-10">
+            {f.mode === 'clock' && (
+              <div className="text-center">
+                <p className="text-[64px] font-semibold leading-none tracking-tight tabular-nums text-slate-900 dark:text-white sm:text-[88px]" aria-live="off">
+                  {clock.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
                 </p>
+                <p className="mt-4 text-sm text-slate-600 dark:text-slate-300">{clock.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{Intl.DateTimeFormat().resolvedOptions().timeZone}</p>
               </div>
-            </div>
+            )}
+
+            {f.mode === 'stopwatch' && (
+              <div className="flex w-full flex-col items-center">
+                <p className="text-[64px] font-semibold leading-none tracking-tight tabular-nums text-slate-900 dark:text-white sm:text-[88px]" data-testid="sw-time">{formatClock(f.sw.seconds)}</p>
+                {f.sw.laps.length > 0 && (
+                  <ol className="mt-6 max-h-32 w-full max-w-xs space-y-1 overflow-y-auto text-sm">
+                    {[...f.sw.laps].reverse().map((lap, i) => (
+                      <li key={i} className="flex justify-between rounded-md bg-slate-100 px-3 py-1.5 dark:bg-white/5"><span className="text-slate-500 dark:text-slate-400">Lap {f.sw.laps.length - i}</span><span className="tabular-nums font-medium">{formatClock(lap)}</span></li>
+                    ))}
+                  </ol>
+                )}
+              </div>
+            )}
+
+            {f.mode === 'pomodoro' && !pomoLocked && (
+              <div className="flex flex-col items-center gap-4">
+                <div className="relative h-[210px] w-[210px]">
+                  <svg viewBox="0 0 200 200" className="h-full w-full -rotate-90" aria-hidden="true">
+                    <circle cx="100" cy="100" r={R} fill="none" strokeWidth="8" className="stroke-slate-200 dark:stroke-white/10" />
+                    <circle cx="100" cy="100" r={R} fill="none" strokeWidth="8" strokeLinecap="round" stroke="#7a54b8" strokeDasharray={2 * Math.PI * R} strokeDashoffset={2 * Math.PI * R * (1 - progress)} />
+                  </svg>
+                  <div className="absolute inset-0 flex flex-col items-center justify-center">
+                    <span className="text-[40px] font-semibold tabular-nums leading-none tracking-tight text-slate-900 dark:text-white" data-testid="pomo-time">{formatClock(f.pomo.secondsLeft)}</span>
+                    <span className="mt-2 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600 dark:bg-white/10 dark:text-slate-300" data-testid="pomo-phase">{f.pomo.phase === 'work' ? 'Focus' : 'Break'}</span>
+                  </div>
+                </div>
+                {f.pomo.task ? (
+                  <p className="max-w-xs truncate text-center text-sm text-slate-600 dark:text-slate-300">{f.pomo.task.title}</p>
+                ) : (
+                  <p className="text-sm text-slate-500 dark:text-slate-400">Pick a task to focus on</p>
+                )}
+                {f.pomoBlockedByPhone && <p role="status" className="max-w-xs text-center text-[13px] text-amber-700 dark:text-amber-300">This task's timer is already running in the TaskMate app.</p>}
+              </div>
+            )}
+
+            {pomoLocked && (
+              <div className="flex max-w-sm flex-col items-center text-center">
+                <span className="mb-4 flex h-11 w-11 items-center justify-center rounded-xl bg-[#7a54b8]/10 text-[#7a54b8] dark:bg-[#b79cff]/10 dark:text-[#b79cff]"><Lock className="h-5 w-5" aria-hidden="true" /></span>
+                <h2 className="text-lg font-semibold text-slate-900 dark:text-white">Task Pomodoro is part of Pro</h2>
+                <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-400">Pomodoro sessions are linked to your tasks and sync their focus state with the app. The Clock and the Stopwatch are free for everyone.</p>
+                <button type="button" onClick={openProGate} className={`${btnPrimary} mt-5`}>See what is in Pro</button>
+              </div>
+            )}
           </div>
+
+          {f.mode !== 'clock' && !pomoLocked && (
+            <div className="flex flex-wrap items-center justify-center gap-2 border-t border-slate-200 px-4 py-4 dark:border-white/10">
+              <button type="button" className={btnSecondary} onClick={f.mode === 'pomodoro' ? f.resetPomo : f.resetSw}><RotateCcw className="h-4 w-4" aria-hidden="true" /> Reset</button>
+              {f.mode === 'stopwatch' && <button type="button" className={btnSecondary} onClick={f.lapSw} disabled={!running}><Flag className="h-4 w-4" aria-hidden="true" /> Lap</button>}
+              <button
+                type="button"
+                className={cn(btnPrimary, 'min-w-[110px]')}
+                data-testid="start-pause"
+                disabled={f.mode === 'pomodoro' && f.pomo.phase === 'work' && (!f.pomo.task || f.pomoBlockedByPhone)}
+                onClick={running ? (f.mode === 'pomodoro' ? f.pausePomo : f.pauseSw) : (f.mode === 'pomodoro' ? f.startPomo : f.startSw)}
+              >
+                {running ? <><Pause className="h-4 w-4" aria-hidden="true" /> Pause</> : <><Play className="h-4 w-4" aria-hidden="true" /> Start</>}
+              </button>
+              {f.mode === 'pomodoro' && <button type="button" className={btnSecondary} onClick={f.addMinute}>+1 min</button>}
+            </div>
+          )}
+        </Panel>
+
+        <div className="space-y-6">
+          {f.mode === 'pomodoro' && isPro && (
+            <Panel>
+              <PanelHeader title="Focus task" action={<span className="text-xs text-slate-500 dark:text-slate-400">{pending.length} pending</span>} />
+              {pending.length === 0 ? (
+                <p className="px-4 py-8 text-center text-sm text-slate-500 dark:text-slate-400">No pending tasks. Create one in the app or on the Tasks page.</p>
+              ) : (
+                <ul className="max-h-[320px] divide-y divide-slate-100 overflow-y-auto dark:divide-white/5" aria-label="Choose a task">
+                  {pending.map((t) => {
+                    const selected = f.pomo.task?.id === t.id;
+                    const onPhone = isTaskTimerLive(t) && !(selected && f.pomo.status !== 'idle'); // our own running session is not "the phone"
+                    return (
+                      <li key={t.id}>
+                        <button type="button" onClick={() => f.selectTask(t.id!)} disabled={f.pomo.status === 'running'} aria-pressed={selected} className={cn('flex w-full items-start gap-3 px-4 py-3 text-left disabled:opacity-60', selected ? 'bg-[#7a54b8]/[0.07] dark:bg-[#b79cff]/[0.08]' : 'hover:bg-slate-50 dark:hover:bg-white/[0.03]')}>
+                          {selected ? <CheckCircle2 className="mt-0.5 h-[18px] w-[18px] shrink-0 text-[#7a54b8] dark:text-[#b79cff]" /> : <Circle className="mt-0.5 h-[18px] w-[18px] shrink-0 text-slate-400" />}
+                          <span className="min-w-0">
+                            <span className="block truncate text-[15px] font-medium text-slate-900 dark:text-slate-100">{t.title}</span>
+                            <span className="block text-[13px] text-slate-500 dark:text-slate-400">{Math.round(workSecondsFor(t) / 60)} min session{onPhone ? ' · running in the app' : ''}</span>
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+              {f.pomo.task && (
+                <div className="border-t border-slate-200 p-3 dark:border-white/10">
+                  <button type="button" className={cn(btnSecondary, 'w-full')} onClick={() => void toggleTaskComplete(f.pomo.task!.id!).catch((e) => handleError(e))}>Mark task done</button>
+                </div>
+              )}
+            </Panel>
+          )}
+
+          <Panel className="p-4">
+            <h2 className="text-[13px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Today on this device</h2>
+            <dl className="mt-3 grid grid-cols-2 gap-4">
+              <div><dt className="text-[13px] text-slate-500 dark:text-slate-400">Sessions</dt><dd className="mt-0.5 text-2xl font-semibold tabular-nums" data-testid="today-sessions">{f.today?.sessions ?? 0}</dd></div>
+              <div><dt className="text-[13px] text-slate-500 dark:text-slate-400">Focus time</dt><dd className="mt-0.5 text-2xl font-semibold tabular-nums">{f.today?.minutes ?? 0}m</dd></div>
+            </dl>
+            <p className="mt-3 text-xs leading-relaxed text-slate-500 dark:text-slate-400">Counted from completed Pomodoro sessions in this browser. Timers keep running while you use other pages.</p>
+          </Panel>
+
+          <Panel className="p-4">
+            <h2 className="text-[13px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">{f.mode === 'pomodoro' ? 'How it works' : f.mode === 'stopwatch' ? 'Stopwatch' : 'Clock'}</h2>
+            <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+              {f.mode === 'pomodoro' && 'Work in a focus session (25 minutes, or the length set on the task in the app), then take a 5-minute break. A finished session does not complete the task; use "Mark task done" when it is done. Starting a session marks the task as in focus in the TaskMate app.'}
+              {f.mode === 'stopwatch' && 'Measures elapsed time and keeps running while you browse other pages. Use Lap for split times.'}
+              {f.mode === 'clock' && 'Your local time. Open the mini window to keep it on screen above other apps.'}
+            </p>
+            {tasks.length === 0 && f.mode === 'pomodoro' && <p className="mt-2 text-xs text-slate-500">You have no tasks yet.</p>}
+          </Panel>
         </div>
-      </PremiumGate>
+      </div>
     </AppLayout>
   );
 };

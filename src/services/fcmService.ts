@@ -6,7 +6,7 @@ import {
   isSupported,
   Messaging,
 } from 'firebase/messaging';
-import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { saveWebFcmToken, clearWebFcmToken } from '@/data/fcmToken';
 import { default as firebaseApp, db } from '@/lib/firebase';
 // [LEGACY API - COMMENTED OUT FOR FIREBASE MIGRATION]
 // import api from '@/services/apiService';
@@ -17,6 +17,12 @@ class FCMService {
   private messaging: Messaging | null = null;
   private currentToken: string | null = null;
   private foregroundListenerAttached = false;
+
+  /** Can this browser receive web push at all? (no Notification API, no service worker, or iOS Safari outside an installed app) */
+  async canUsePush(): Promise<boolean> {
+    if (typeof window === 'undefined' || !('Notification' in window) || !('serviceWorker' in navigator)) return false;
+    return isSupported().catch(() => false);
+  }
 
   getCurrentToken(): string | null {
     return this.currentToken;
@@ -52,7 +58,7 @@ class FCMService {
       const initialized = this.messaging ? true : await this.initialize();
       if (!initialized || !this.messaging) return null;
 
-      const permission = await Notification.requestPermission();
+      const permission = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
       if (permission !== 'granted') return null;
 
       if (!VAPID_KEY) {
@@ -69,18 +75,13 @@ class FCMService {
       if (token) {
         this.currentToken = token;
 
-        // Save token directly to Firestore user_profiles
+        // Save to users/{uid}.webFcmToken: the field the reminder Cloud Functions read
         try {
-          await setDoc(
-            doc(db, 'user_profiles', userId),
-            {
-              webFcmToken: token,
-              updatedAt: serverTimestamp(),
-            },
-            { merge: true }
-          );
+          await saveWebFcmToken(db, userId, token);
         } catch (firestoreError) {
           console.warn('Could not persist FCM token to Firestore:', firestoreError);
+          this.currentToken = null; // not stored, so do not pretend reminders will arrive
+          return null;
         }
 
         // [LEGACY API - COMMENTED OUT FOR FIREBASE MIGRATION]
@@ -117,14 +118,7 @@ class FCMService {
 
       if (userId) {
         try {
-          await setDoc(
-            doc(db, 'user_profiles', userId),
-            {
-              webFcmToken: null,
-              updatedAt: serverTimestamp(),
-            },
-            { merge: true }
-          );
+          await clearWebFcmToken(db, userId);
         } catch (firestoreError) {
           console.warn('Could not clear FCM token in Firestore:', firestoreError);
         }

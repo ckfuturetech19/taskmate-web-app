@@ -1,67 +1,45 @@
 import { useState, useEffect, useCallback } from 'react';
-// [LEGACY API / SOCKET - COMMENTED OUT FOR FIREBASE MIGRATION]
-// import api from '@/services/apiService';
-// import { socketService } from '@/services/socketService';
+import { db } from '@/lib/firebase';
+import { subscribeTasks } from '@/data/repos';
 import { Task } from '@/types/task';
 
+/**
+ * Live task list for the signed-in user: ONE Firestore listener on users/{uid}/tasks
+ * (same query as the mobile app). Mobile-created tasks appear here in real time.
+ * `isLoading` is true until the first snapshot; `isOffline` while serving from cache.
+ */
 export const useTaskData = (userId: string | null) => {
   const [tasks, setTasks] = useState<Task[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(!!userId);
+  const [isOffline, setIsOffline] = useState(false);
   const [error, setError] = useState<Error | null>(null);
-
-  const fetchTasks = useCallback(async () => {
-    if (!userId) return;
-    setTasks([]);
-    setError(null);
-    setIsLoading(false);
-
-    // [LEGACY API - COMMENTED OUT FOR FIREBASE MIGRATION]
-    // try {
-    //   const response = await api.get('/tasks');
-    //   if (Array.isArray(response.data)) {
-    //     setTasks(response.data);
-    //   } else if (response.data && typeof response.data === 'object' && Array.isArray(response.data.tasks)) {
-    //     setTasks(response.data.tasks);
-    //   } else {
-    //     console.error('API /tasks did not return an array:', response.data);
-    //     setTasks([]);
-    //   }
-    //   setError(null);
-    // } catch (err: any) {
-    //   console.error('Error fetching tasks:', err);
-    //   setError(err);
-    // } finally {
-    //   setIsLoading(false);
-    // }
-  }, [userId]);
 
   useEffect(() => {
     if (!userId) {
       setTasks([]);
       setIsLoading(false);
+      setError(null);
       return;
     }
+    setIsLoading(true);
+    const unsub = subscribeTasks(
+      { db, uid: userId },
+      (list, meta) => {
+        setTasks(list);
+        setIsOffline(meta.fromCache);
+        setError(null);
+        setIsLoading(false);
+      },
+      (e) => {
+        setError(e);
+        setIsLoading(false);
+      },
+    );
+    return unsub;
+  }, [userId]);
 
-    fetchTasks();
+  // The listener keeps data fresh; kept for API compatibility with existing callers.
+  const refresh = useCallback(async () => undefined, []);
 
-    // [LEGACY SOCKET - COMMENTED OUT FOR FIREBASE MIGRATION]
-    // socketService.initialize();
-    // socketService.joinUserRoom(userId);
-    //
-    // const handleUpdate = () => {
-    //   fetchTasks();
-    // };
-    //
-    // socketService.on('task-added', handleUpdate);
-    // socketService.on('task-updated', handleUpdate);
-    // socketService.on('task-deleted', handleUpdate);
-    //
-    // return () => {
-    //   socketService.off('task-added', handleUpdate);
-    //   socketService.off('task-updated', handleUpdate);
-    //   socketService.off('task-deleted', handleUpdate);
-    // };
-  }, [userId, fetchTasks]);
-
-  return { tasks, isLoading, error, refresh: fetchTasks };
+  return { tasks, isLoading, isOffline, error, refresh };
 };

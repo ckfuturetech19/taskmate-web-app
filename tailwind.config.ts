@@ -175,6 +175,9 @@ export default {
   			'shimmer-slide': 'shimmer-slide 2.5s ease-in-out infinite'
   		},
   		fontFamily: {
+  			body: ['Inter', 'ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
+  			display: ['Outfit', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+  			code: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Consolas', 'monospace'],
   			sans: [
   				'Outfit',
   				'ui-sans-serif',

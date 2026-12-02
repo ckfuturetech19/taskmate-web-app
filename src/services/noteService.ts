@@ -1,76 +1,44 @@
-// [LEGACY API - COMMENTED OUT FOR FIREBASE MIGRATION]
-// import api from './apiService';
+import { getDocs, query, where, orderBy, collection } from 'firebase/firestore';
+import { auth, db } from '@/lib/firebase';
+import * as repos from '@/data/repos';
+import { noteFromDoc, type NoteDoc } from '@/data/model';
 
 export interface NoteMember {
   id: string;
   userId: string;
-  user: {
-    displayName: string;
-    avatar?: string;
-  };
+  user: { displayName: string; avatar?: string };
 }
 
-export interface Note {
-  id: string;
-  title: string;
-  content: string;
-  ownerId: string;
-  isGroup: boolean;
-  inviteCode: string | null;
-  reminder: string | null;
-  reminderUtc: string | null;
-  createdAt: string;
-  updatedAt: string;
-  members?: NoteMember[];
-  _count?: {
-    members: number;
-  };
-}
+export type Note = NoteDoc & { members?: NoteMember[]; _count?: { members: number } };
 
+const ctx = () => {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('You need to be signed in.');
+  return { db, uid };
+};
+
+/**
+ * Notes live in the top-level `notes` collection (same as the mobile app).
+ * createNote enforces the Free limit (2) via the data layer; update/delete stay open
+ * to Free users because they only touch notes the user already owns.
+ */
 export const NoteService = {
   getNotes: async (): Promise<{ data: Note[] }> => {
-    // [LEGACY API - COMMENTED OUT FOR FIREBASE MIGRATION]
-    // const res = await api.get<Note[]>('/notes');
-    // const rawData = res.data as any;
-    // if (rawData && typeof rawData === 'object' && 'notes' in rawData) {
-    //   res.data = rawData.notes;
-    // }
-    // return res;
-    return { data: [] };
+    const { uid } = ctx();
+    const snap = await getDocs(
+      query(collection(db, 'notes'), where('ownerId', '==', uid), where('isArchived', '==', false), orderBy('createdAt', 'desc')),
+    );
+    return { data: snap.docs.map((d) => noteFromDoc(d.id, d.data())) };
   },
-  createNote: async (_data: { title: string; isGroup?: boolean; reminder?: string; reminderUtc?: string }): Promise<{ data: Note }> => {
-    // [LEGACY API - COMMENTED OUT FOR FIREBASE MIGRATION]
-    // const res = await api.post<Note>('/notes', data);
-    // const rawData = res.data as any;
-    // if (rawData && typeof rawData === 'object' && 'note' in rawData) {
-    //   res.data = rawData.note;
-    // }
-    // return res;
-    return { data: null as unknown as Note };
+  createNote: async (data: { title: string; content?: string }): Promise<{ data: Note }> => ({
+    data: await repos.createNote(ctx(), data),
+  }),
+  updateNote: async (id: string, data: { title?: string; content?: string; isPinned?: boolean }): Promise<{ data: null }> => {
+    await repos.updateNote(ctx(), id, data);
+    return { data: null };
   },
-  updateNote: async (_id: string, _data: { title?: string; content?: string; reminder?: string | null; reminderUtc?: string | null }): Promise<{ data: Note }> => {
-    // [LEGACY API - COMMENTED OUT FOR FIREBASE MIGRATION]
-    // const res = await api.put<Note>(`/notes/${id}`, data);
-    // const rawData = res.data as any;
-    // if (rawData && typeof rawData === 'object' && 'note' in rawData) {
-    //   res.data = rawData.note;
-    // }
-    // return res;
-    return { data: null as unknown as Note };
-  },
-  joinNote: async (_inviteCode: string): Promise<{ data: Note }> => {
-    // [LEGACY API - COMMENTED OUT FOR FIREBASE MIGRATION]
-    // const res = await api.post<Note>('/notes/join', { inviteCode });
-    // const rawData = res.data as any;
-    // if (rawData && typeof rawData === 'object' && 'note' in rawData) {
-    //   res.data = rawData.note;
-    // }
-    // return res;
-    return { data: null as unknown as Note };
-  },
-  deleteNote: async (_id: string): Promise<{ data: null }> => {
-    // [LEGACY API - COMMENTED OUT FOR FIREBASE MIGRATION]
-    // return api.delete(`/notes/${id}`);
+  deleteNote: async (id: string): Promise<{ data: null }> => {
+    await repos.deleteNote(ctx(), id);
     return { data: null };
   },
 };

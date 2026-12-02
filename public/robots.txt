@@ -1,4 +1,19 @@
 User-agent: *
 Allow: /
+Disallow: /dashboard
+Disallow: /tasks
+Disallow: /analytics
+Disallow: /groups
+Disallow: /notifications
+Disallow: /settings
+Disallow: /clock
+Disallow: /admin
+Disallow: /notes
+Disallow: /milestones
+Disallow: /projects
+Disallow: /team-tasks
+Disallow: /workspace
+Disallow: /reminders
+Disallow: /invitations
 
 Sitemap: https://taskmateapp.site/sitemap.xml

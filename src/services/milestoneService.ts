@@ -1,52 +1,39 @@
-// [LEGACY API - COMMENTED OUT FOR FIREBASE MIGRATION]
-// import api from './apiService';
+import { auth, db } from '@/lib/firebase';
+import * as repos from '@/data/repos';
+import { milestoneProgress, type MilestoneDoc } from '@/data/model';
 
-export interface Milestone {
-  id: string;
-  title: string;
-  description?: string;
-  type: string;
-  startDate: string;
-  endDate?: string;
-  timezone?: string;
-  notificationEnabled: boolean;
-  intervalType: string;
-  customIntervals?: number[];
-
-  // Computed fields
-  daysCompleted?: number;
-  weeksCompleted?: number;
-  monthsCompleted?: number;
-  yearsCompleted?: number;
+export type Milestone = MilestoneDoc & {
+  /** Derived from startDate/endDate only. null when there is no end date. */
   progressPercentage?: number | null;
+  daysCompleted?: number;
   remainingDays?: number | null;
-  nextMilestone?: number | null;
-  lastMilestoneLabel?: string | null;
-}
+};
 
-export interface MilestoneTimelineItem {
-  id: string;
-  milestoneId: string;
-  intervalValue: number;
-  triggeredAt: string;
-}
+const ctx = () => {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('You need to be signed in.');
+  return { db, uid };
+};
+
+export const withProgress = (m: MilestoneDoc): Milestone => {
+  const p = milestoneProgress(m);
+  return { ...m, progressPercentage: p.percent, daysCompleted: p.daysElapsed, remainingDays: p.daysRemaining };
+};
 
 export const MilestoneService = {
-  // [LEGACY API - COMMENTED OUT FOR FIREBASE MIGRATION]
-  // getMilestones: () => api.get<Milestone[]>('/milestones'),
-  // getMilestone: (id: string) => api.get<Milestone>(`/milestones/${id}`),
-  // createMilestone: (data: Partial<Milestone>) => api.post<Milestone>('/milestones', data),
-  // updateMilestone: (id: string, data: Partial<Milestone>) => api.put<Milestone>(`/milestones/${id}`, data),
-  // deleteMilestone: (id: string) => api.delete(`/milestones/${id}`),
-  // toggleMilestone: (id: string) => api.patch<Milestone>(`/milestones/${id}/toggle`),
-  // getMilestoneTimeline: (id: string) => api.get<MilestoneTimelineItem[]>(`/milestones/${id}/timeline`),
-  // triggerMilestone: (id: string) => api.post(`/milestones/${id}/trigger`),
-  getMilestones: async (): Promise<{ data: Milestone[] }> => ({ data: [] }),
-  getMilestone: async (_id: string): Promise<{ data: Milestone }> => ({ data: null as unknown as Milestone }),
-  createMilestone: async (_data: Partial<Milestone>): Promise<{ data: Milestone }> => ({ data: null as unknown as Milestone }),
-  updateMilestone: async (_id: string, _data: Partial<Milestone>): Promise<{ data: Milestone }> => ({ data: null as unknown as Milestone }),
-  deleteMilestone: async (_id: string): Promise<{ data: null }> => ({ data: null }),
-  toggleMilestone: async (_id: string): Promise<{ data: Milestone }> => ({ data: null as unknown as Milestone }),
-  getMilestoneTimeline: async (_id: string): Promise<{ data: MilestoneTimelineItem[] }> => ({ data: [] }),
-  triggerMilestone: async (_id: string): Promise<{ data: null }> => ({ data: null }),
+  getMilestone: async (id: string): Promise<{ data: Milestone | null }> => {
+    const m = await repos.getMilestone(ctx(), id);
+    return { data: m ? withProgress(m) : null };
+  },
+  createMilestone: async (data: repos.MilestoneInput): Promise<{ data: Milestone }> => ({
+    data: withProgress(await repos.createMilestone(ctx(), data)),
+  }),
+  updateMilestone: async (id: string, data: Partial<repos.MilestoneInput> & { isActive?: boolean }): Promise<{ data: null }> => {
+    await repos.updateMilestone(ctx(), id, data);
+    return { data: null };
+  },
+  deleteMilestone: async (id: string): Promise<{ data: null }> => {
+    await repos.deleteMilestone(ctx(), id);
+    return { data: null };
+  },
 };

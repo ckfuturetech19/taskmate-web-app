@@ -3,31 +3,44 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>TaskMate AI - Smart AI Task Manager & Daily Planner App</title>
-    <meta name="description" content="Optimize your daily schedule with TaskMate AI. A smart daily planner, recurring task app, and voice task reminder app designed for teams and individuals." />
+    <title>TaskMate – Never Forget Bills, Deadlines &amp; Chores | Smart To-Do &amp; Reminder App</title>
+    <meta name="description" content="Type or speak what is on your mind and TaskMate turns it into tasks and reminders. Recurring tasks, notes, focus timer and goals. Free on Android, Web and Windows." />
     <meta name="author" content="TaskMate AI" />
-    <meta name="keywords" content="AI Task Manager, Daily Planner App, Task Reminder App, Productivity App, Smart ToDo App, Google Calendar Task Manager, Recurring Task App" />
+    <meta name="keywords" content="to-do app, task manager, reminder app, daily planner, recurring tasks, voice to-do, focus timer, taskmate" />
     <link rel="canonical" href="https://taskmateapp.site" />
 
+    <meta name="theme-color" content="#0a0a0f" />
+    <!-- Apply the saved theme before first paint (default dark) so there is no flash -->
+    <script>try{var t=localStorage.getItem("taskmate_theme");document.documentElement.classList.add(t==="light"?"light":"dark")}catch(e){document.documentElement.classList.add("dark")}if(/^\/(about|contact|privacy|terms)?\/?$/.test(location.pathname))document.documentElement.classList.add("mk-public")</script>
+
+    <!-- Fonts: preconnect + single request, swap to avoid invisible text -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@400;500;600;700;800&family=Space+Mono:wght@400;700&display=swap" media="print" onload="this.media='all'" />
+    <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@400;500;600;700;800&family=Space+Mono:wght@400;700&display=swap" /></noscript>
+
     <!-- Favicons and Mobile App Icons -->
-    <link rel="icon" type="image/png" href="/logo.png" />
-    <link rel="icon" type="image/png" sizes="32x32" href="/logo.png" />
-    <link rel="icon" type="image/png" sizes="192x192" href="/logo.png" />
-    <link rel="apple-touch-icon" href="/logo.png" />
+    <link rel="icon" type="image/png" href="/logo-48.png" />
+    <link rel="icon" type="image/png" sizes="48x48" href="/logo-48.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/logo-192.png" />
+    <link rel="apple-touch-icon" href="/logo-192.png" />
 
     <!-- Open Graph / Facebook -->
-    <meta property="og:title" content="TaskMate AI - Smart AI Task Manager & Daily Planner App" />
-    <meta property="og:description" content="Harness local intelligence to automate daily planning, collaborative note-taking, and real-time reminders." />
+    <meta property="og:title" content="TaskMate – Never Forget Bills, Deadlines &amp; Chores" />
+    <meta property="og:description" content="Type or speak what is on your mind and TaskMate turns it into tasks and reminders. Free on Android, Web and Windows." />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://taskmateapp.site" />
-    <meta property="og:image" content="https://taskmateapp.site/logo.png" />
+    <meta property="og:image" content="https://taskmateapp.site/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="TaskMate: say it once, TaskMate remembers" />
     <meta property="og:site_name" content="TaskMate AI" />
 
     <!-- Twitter -->
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="TaskMate AI - Smart AI Task Manager & Daily Planner App" />
-    <meta name="twitter:description" content="Harness local intelligence to automate daily planning, collaborative note-taking, and real-time reminders." />
-    <meta name="twitter:image" content="https://taskmateapp.site/logo.png" />
+    <meta name="twitter:title" content="TaskMate – Never Forget Bills, Deadlines &amp; Chores" />
+    <meta name="twitter:description" content="Type or speak what is on your mind and TaskMate turns it into tasks and reminders. Free on Android, Web and Windows." />
+    <meta name="twitter:image" content="https://taskmateapp.site/og-image.png" />
     <meta name="twitter:site" content="@TaskMateAI" />
     
     <!-- Google Search Console Verification -->
@@ -44,7 +57,8 @@
     </script>
     -->
 
-    <!-- Microsoft Clarity -->
+    <!-- Microsoft Clarity: DISABLED until a real project id is set (the placeholder id made every page load fail a request).
+         To enable: replace CLARITY_PROJECT_ID below with your id and remove this comment wrapper.
     <script type="text/javascript">
       (function(c,l,a,r,i,t,y){
           c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
@@ -53,8 +67,9 @@
       })(window,document,"clarity","script","CLARITY_PROJECT_ID");
     </script>
 
-    <!-- OneSignal SDK -->
-    <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
+    -->
+
+    <!-- OneSignal SDK is now loaded by the app shell (src/AppShell.tsx) after idle, not on public pages. -->
 
     <!-- Google Sign-In SDK (Legacy GSI - Shifted to direct Firebase Auth SDK) -->
     <!--
@@ -65,6 +80,7 @@
 
   <body>
     <div id="root"></div>
+    <!--STATIC_LANDING-->
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

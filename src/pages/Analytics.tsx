@@ -1,217 +1,102 @@
-import { Card, CardContent } from '@/components/ui/card';
+import { useMemo } from 'react';
 import AppLayout from '@/components/app/AppLayout';
-import AnalyticsChart from '@/components/dashboard/AnalyticsChart';
-import ProgressDonut from '@/components/dashboard/ProgressDonut';
-import StatCard from '@/components/dashboard/StatCard';
-import { useAnalytics } from '@/contexts/AnalyticsContext';
+import { EmptyState, OfflineNotice, Panel, PanelHeader, SkeletonRows } from '@/components/app/kit';
 import { useTaskContext } from '@/contexts/TaskContext';
-import { CalendarDays, CheckCircle2, Clock, TrendingUp, Flame, Zap, BarChart3 } from 'lucide-react';
-import { useMemo, useState } from 'react';
-import { useAnalyticsSync } from '@/hooks/useAnalyticsSync';
+import { safeIsPast, safeIsToday, safeParseDate } from '@/lib/dateUtils';
+import { LineChart } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
+/**
+ * Insights computed ONLY from the user's own tasks (users/{uid}/tasks). Nothing is estimated or
+ * invented: every number below is a count of real documents.
+ */
 const Analytics = () => {
-  const { 
-    tasksCompleted, 
-    tasksCreated, 
-    focusMinutes, 
-    currentStreak, 
-    completionRate, 
-    productivityScore,
-    weeklyCompletionData,
-    weeklyTasksCreatedData,
-    isLoading,
-    dailyStats
-  } = useAnalytics();
-  
-  const { getPersonalTasks } = useTaskContext();
-  const personalTasks = getPersonalTasks();
-  const [timeRange, setTimeRange] = useState<'7D' | '30D' | '3M'>('7D');
-  
-  useAnalyticsSync();
+  const { getPersonalTasks, tasks, tasksLoading, tasksOffline } = useTaskContext();
+  const personal = useMemo(() => getPersonalTasks(), [getPersonalTasks, tasks]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const taskStats = useMemo(() => {
-    const completed = personalTasks.filter(t => t.isCompleted).length;
-    const total = personalTasks.length;
-    return { completed, total };
-  }, [personalTasks]);
-
-  const stats = {
-    completed: Math.max(tasksCompleted, taskStats.completed),
-    total: Math.max(tasksCreated, taskStats.total),
-    streak: currentStreak,
-    completionRate: completionRate,
-    productivityScore: productivityScore,
-    focusMinutes: focusMinutes,
-  };
-
-  const weeklyData = useMemo(() => {
-    const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-    if (weeklyCompletionData.length > 0) {
-      return days.map((day, index) => {
-        const v = weeklyTasksCreatedData[index];
-        return {
-          name: day,
-          value: typeof v === 'object' ? (v as any)?.y ?? 0 : (v ?? 0),
-        };
-      });
-    }
-
-    const today = new Date();
-    return days.map((day, index) => {
-      const date = new Date(today);
-      date.setDate(today.getDate() - (6 - index));
-      const dayStart = new Date(date.setHours(0, 0, 0, 0));
-      const dayEnd = new Date(date.setHours(23, 59, 59, 999));
-      const dayTasks = personalTasks.filter(t => {
-        if (!t.dueDate) return false;
-        const dueDate = new Date(t.dueDate);
-        return dueDate >= dayStart && dueDate <= dayEnd;
-      });
-      
-      return {
-        name: day,
-        value: dayTasks.length,
-      };
+  const d = useMemo(() => {
+    const pending = personal.filter((t) => !t.isCompleted);
+    const completed = personal.length - pending.length;
+    const overdue = pending.filter((t) => { const x = t.dueDate && safeParseDate(t.dueDate); return x && !safeIsToday(x) && safeIsPast(x); }).length;
+    const byPriority = (['high', 'medium', 'low', 'none'] as const).map((p) => ({ p, n: pending.filter((t) => (t.priorityLevel ?? 'none') === p).length }));
+    const start = new Date(); start.setHours(0, 0, 0, 0);
+    const days = Array.from({ length: 7 }, (_, i) => {
+      const day = new Date(start); day.setDate(start.getDate() + i);
+      const n = pending.filter((t) => { const x = t.dueDate && safeParseDate(t.dueDate); return x && x.getFullYear() === day.getFullYear() && x.getMonth() === day.getMonth() && x.getDate() === day.getDate(); }).length;
+      return { label: i === 0 ? 'Today' : day.toLocaleDateString(undefined, { weekday: 'short' }), n };
     });
-  }, [weeklyCompletionData, weeklyTasksCreatedData, personalTasks]);
+    const subs = personal.flatMap((t) => t.subtasks ?? []);
+    return { total: personal.length, pending: pending.length, completed, overdue, byPriority, days, subTotal: subs.length, subDone: subs.filter((s) => s.completed).length };
+  }, [personal]);
 
-  if (isLoading) {
-    return (
-      <AppLayout title="Analytics">
-        <div className="flex flex-col items-center justify-center h-[60vh] gap-3">
-          <div className="w-10 h-10 border-4 border-[var(--brand-pink)] border-t-transparent rounded-full animate-spin"></div>
-          <p className="text-[var(--text-muted)] font-medium text-sm animate-pulse">Loading stats...</p>
-        </div>
-      </AppLayout>
-    );
-  }
+  const rate = d.total ? Math.round((d.completed / d.total) * 100) : 0;
+  const maxDay = Math.max(1, ...d.days.map((x) => x.n));
+  const maxPri = Math.max(1, ...d.byPriority.map((x) => x.n));
+  const PRI_LABEL = { high: 'High', medium: 'Medium', low: 'Low', none: 'No priority' } as const;
+  const PRI_COLOR = { high: 'bg-red-500', medium: 'bg-amber-500', low: 'bg-sky-500', none: 'bg-slate-400' } as const;
 
   return (
-    <AppLayout title="Analytics">
-      <div className="space-y-6 pb-12">
-        {/* Header Section */}
-        <div className="flex flex-row items-center justify-between border-b border-[var(--border-default)] pb-4">
-          <div>
-            <h1 className="text-[24px] font-bold text-[var(--text-primary)]">Analytics Dashboard</h1>
-            <p className="text-[13px] text-[var(--text-muted)]">Real-time performance insights</p>
-          </div>
-          {dailyStats?.lastSyncedAt && (
-            <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-[11px] font-semibold text-[var(--status-success)]">
-              <span className="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-pulse shrink-0"></span>
-              <span>Live Synced</span>
-            </div>
-          )}
-        </div>
-
-        {/* Top row (4 cards) */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <StatCard
-            title="Total Tasks"
-            value={stats.total}
-            icon={CalendarDays}
-            variant="primary"
-            delay={0}
-          />
-          <StatCard
-            title="Completed"
-            value={stats.completed}
-            icon={CheckCircle2}
-            trend="up"
-            trendValue={12}
-            variant="accent"
-            delay={50}
-          />
-          <StatCard
-            title="Current Streak"
-            value={stats.streak}
-            icon={Flame}
-            variant="purple"
-            delay={100}
-          />
-          <StatCard
-            title="Productivity Score"
-            value={Math.round(stats.productivityScore)}
-            icon={Zap}
-            variant="default"
-            delay={150}
-          />
-        </div>
-
-        {/* Second Row: 2 cards + Donut progress */}
-        <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-6">
-          <div className="flex flex-col gap-6">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <StatCard
-                title="Focus Time"
-                value={`${(stats.focusMinutes / 60).toFixed(1)} hrs`}
-                icon={Clock}
-                variant="purple"
-                delay={200}
-              />
-              <StatCard
-                title="Completion Rate"
-                value={`${Math.round(stats.completionRate)}%`}
-                icon={TrendingUp}
-                variant="accent"
-                delay={250}
-              />
-            </div>
-
-            {/* Task Activity Chart */}
-            <Card className="bg-[var(--bg-card)] border border-[var(--border-default)] rounded-[16px] p-6 flex flex-col shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)] transition-all duration-200">
-              <div className="flex items-center justify-between mb-6">
-                <div>
-                  <h3 className="font-semibold text-[16px] text-[var(--text-primary)]">Task Activity</h3>
-                  <p className="text-[12px] text-[var(--text-muted)]">Historical task metrics</p>
-                </div>
-                
-                {/* Time range selector pills */}
-                <div className="flex bg-[var(--bg-base)] p-1 rounded-full border border-[var(--border-default)]">
-                  {(['7D', '30D', '3M'] as const).map((range) => (
-                    <button
-                      key={range}
-                      onClick={() => setTimeRange(range)}
-                      className={cn(
-                        "px-3 py-1 rounded-full text-[11px] font-semibold transition-all duration-200",
-                        timeRange === range
-                          ? "bg-[var(--brand-gradient)] text-white shadow-sm"
-                          : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                      )}
-                    >
-                      {range}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="h-[220px] w-full">
-                {stats.total === 0 ? (
-                  <div className="flex flex-col items-center justify-center h-full text-center p-4 border border-dashed border-[var(--border-default)] rounded-[12px]">
-                    <BarChart3 className="h-8 w-8 text-[var(--text-muted)] mb-2" />
-                    <p className="text-[13px] text-[var(--text-muted)]">No data yet. Complete tasks to see insights.</p>
+    <AppLayout title="Insights">
+      <div className="space-y-6">
+        {tasksOffline && <OfflineNotice />}
+        {tasksLoading ? (
+          <Panel><SkeletonRows rows={4} /></Panel>
+        ) : d.total === 0 ? (
+          <Panel><EmptyState icon={LineChart} title="No insights yet" body="Insights are calculated from your tasks. Create tasks in the TaskMate app and they appear here." /></Panel>
+        ) : (
+          <>
+            <Panel>
+              <dl className="grid grid-cols-2 sm:grid-cols-4 [&>div]:border-slate-200 dark:[&>div]:border-white/10 [&>div:nth-child(odd)]:border-r sm:[&>div]:border-r sm:[&>div:last-child]:border-r-0 [&>div:nth-child(-n+2)]:border-b sm:[&>div]:border-b-0">
+                {[
+                  ['Tasks', d.total],
+                  ['Completed', d.completed],
+                  ['Completion rate', `${rate}%`],
+                  ['Overdue', d.overdue],
+                ].map(([l, v]) => (
+                  <div key={l as string} className="px-5 py-4">
+                    <dt className="text-[13px] text-slate-500 dark:text-slate-400">{l}</dt>
+                    <dd className={cn('mt-1 text-[28px] font-semibold leading-none tabular-nums tracking-tight', l === 'Overdue' && d.overdue ? 'text-red-600 dark:text-red-400' : 'text-slate-900 dark:text-white')}>{v}</dd>
                   </div>
-                ) : (
-                  <AnalyticsChart
-                    data={weeklyData}
-                    type="bar"
-                    strokeColor="#7B2FBE"
-                  />
+                ))}
+              </dl>
+            </Panel>
+
+            <div className="grid gap-6 lg:grid-cols-2">
+              <Panel>
+                <PanelHeader title="Due in the next 7 days" />
+                <div className="p-4">
+                  <ul className="flex h-40 items-end gap-2" aria-label="Pending tasks due each day">
+                    {d.days.map((x) => (
+                      <li key={x.label} className="flex h-full flex-1 flex-col items-center justify-end gap-1.5">
+                        <span className="text-xs tabular-nums text-slate-500 dark:text-slate-400">{x.n}</span>
+                        <span className="w-full rounded-t bg-[#7a54b8] dark:bg-[#b79cff]" style={{ height: `${Math.max(x.n ? 6 : 2, (x.n / maxDay) * 100)}%`, opacity: x.n ? 1 : 0.25 }} />
+                        <span className="text-xs text-slate-500 dark:text-slate-400">{x.label}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </Panel>
+
+              <Panel>
+                <PanelHeader title="Pending by priority" />
+                <ul className="space-y-3 p-4">
+                  {d.byPriority.map(({ p, n }) => (
+                    <li key={p} className="flex items-center gap-3 text-sm">
+                      <span className="w-24 shrink-0 text-slate-600 dark:text-slate-300">{PRI_LABEL[p]}</span>
+                      <span className="h-2 flex-1 overflow-hidden rounded-full bg-slate-200 dark:bg-white/10"><span className={cn('block h-full rounded-full', PRI_COLOR[p])} style={{ width: `${(n / maxPri) * 100}%` }} /></span>
+                      <span className="w-6 text-right tabular-nums text-slate-700 dark:text-slate-200">{n}</span>
+                    </li>
+                  ))}
+                </ul>
+                {d.subTotal > 0 && (
+                  <p className="border-t border-slate-200 px-4 py-3 text-[13px] text-slate-500 dark:border-white/10 dark:text-slate-400">
+                    Subtasks: {d.subDone} of {d.subTotal} done
+                  </p>
                 )}
-              </div>
-            </Card>
-          </div>
-
-          <div>
-            <ProgressDonut
-              completed={stats.completed}
-              inProgress={0}
-              pending={Math.max(0, stats.total - stats.completed)}
-              className="h-full"
-            />
-          </div>
-        </div>
-
+              </Panel>
+            </div>
+          </>
+        )}
       </div>
     </AppLayout>
   );
