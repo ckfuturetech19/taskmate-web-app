@@ -83,6 +83,7 @@ export const card = 'rounded-xl border border-slate-200 bg-white dark:border-whi
 /** Verified outbound links (kept in one place). */
 export const LINKS = {
   playStore: 'https://play.google.com/store/apps/details?id=com.ckfuturetech.taskmate',
-  windows: 'https://downloads.taskmateapp.site/TaskMate%20Setup%201.0.0.exe',
+  // Stable link: taskmateapp.site redirects this to the current signed Windows installer (see netlify.toml)
+  windows: '/download/windows',
   web: '/auth',
 };

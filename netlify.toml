@@ -2,6 +2,32 @@
   publish = "dist"
   command = "npm run build"
 
+# Windows app downloads. Files live in Firebase Storage (desktop/, token links). Update these
+# on every release: the installer name, version and token URLs.
+[[redirects]]
+  from = "/download/windows"
+  to = "https://firebasestorage.googleapis.com/v0/b/taskmate-e7cc9.firebasestorage.app/o/desktop%2F1.1.0%2FTaskMate-Setup-1.1.0.exe?alt=media&token=187543fa-43a8-49f3-ac4d-96b32727fc14"
+  status = 302
+  force = true
+
+[[redirects]]
+  from = "/desktop/latest.yml"
+  to = "https://firebasestorage.googleapis.com/v0/b/taskmate-e7cc9.firebasestorage.app/o/desktop%2Flatest.yml?alt=media&token=fe7d4bfe-cbbd-41eb-ae98-82816e7d1cef"
+  status = 302
+  force = true
+
+[[redirects]]
+  from = "/desktop/TaskMate-Setup-1.1.0.exe"
+  to = "https://firebasestorage.googleapis.com/v0/b/taskmate-e7cc9.firebasestorage.app/o/desktop%2F1.1.0%2FTaskMate-Setup-1.1.0.exe?alt=media&token=187543fa-43a8-49f3-ac4d-96b32727fc14"
+  status = 302
+  force = true
+
+[[redirects]]
+  from = "/desktop/TaskMate-Setup-1.1.0.exe.blockmap"
+  to = "https://firebasestorage.googleapis.com/v0/b/taskmate-e7cc9.firebasestorage.app/o/desktop%2F1.1.0%2FTaskMate-Setup-1.1.0.exe.blockmap?alt=media&token=26214656-8530-44a2-828a-3fc4933c48c6"
+  status = 302
+  force = true
+
 # Handle client-side routing - redirect all non-file requests to index.html
 # Netlify automatically serves actual files first, so this only affects routes
 [[redirects]]
