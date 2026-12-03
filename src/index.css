@@ -836,7 +836,8 @@ html {
   color: #0F0E1A !important;
 }
 
-:root:not(.dark) [role="tab"] {
+/* Unselected tabs only: a selected tab keeps the colour its own classes give it (for example text-white on a dark pill). */
+:root:not(.dark) [role="tab"]:not([aria-selected="true"]) {
   color: #3D3B52 !important;
 }
 
@@ -1472,6 +1473,13 @@ html { scroll-behavior: smooth; scroll-padding-top: 88px; }
 @media (prefers-reduced-motion: reduce) {
   .mk-rise, .mk-fade, .mk-pop { animation: none; }
   .mk-reveal { opacity: 1; transform: none; transition: none; }
+}
+
+/* Signed-in app: dialogs, sheets and menus open and close with Tailwind's animate-in/out classes.
+   With "reduce motion" on they appear and disappear at once. Progress rings and bars have their own motion-reduce classes. */
+@media (prefers-reduced-motion: reduce) {
+  [class*="animate-in"], [class*="animate-out"] { animation: none !important; }
+  [data-sonner-toast] { transition: none !important; animation: none !important; }
 }
 
 /* Public pages paint their own background (the .mk wrapper). Skip the app's fixed full-page gradient and

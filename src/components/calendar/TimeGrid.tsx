@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { itemsOnDay, layoutLanes, chipStyle, timeLabel, type CalendarItem } from '@/lib/calendarItems';
+import { useCalendarDisplay } from '@/lib/calendarPrefs';
 import { addDays, isSameDay, minutesOfDay, startOfDay, toDateInput, zoneLabel } from '@/lib/calendarUtils';
 import type { PopupAnchor } from './DayPopup';
 
-export const HOUR_PX = 40;
 const SNAP_MINUTES = 15;
 const SNAP_MS = SNAP_MINUTES * 60_000;
+/** The shortest drawn length when "short events drawn as 30 minutes" is on. */
+const MIN_CHIP_MS = 30 * 60_000;
 const FIRST_VISIBLE_HOUR = 7;
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
 const DRAG_THRESHOLD_PX = 4;
@@ -32,9 +34,10 @@ type Gesture =
   | { kind: 'move'; item: CalendarItem; grabMs: number; durMs: number; top: number; originX: number; originY: number; moved: boolean; start: Date; end: Date }
   | { kind: 'resize'; item: CalendarItem; top: number; originX: number; originY: number; moved: boolean; end: Date };
 
-function hourLabel(h: number): string {
+function hourLabel(h: number, hour12: boolean | undefined): string {
   if (h === 0) return '';
-  return new Date(2000, 0, 1, h).toLocaleTimeString(undefined, { hour: 'numeric' });
+  if (hour12 === false) return `${String(h).padStart(2, '0')}:00`;
+  return new Date(2000, 0, 1, h).toLocaleTimeString(undefined, { hour: 'numeric', hourCycle: hour12 === undefined ? undefined : 'h12' });
 }
 
 /** Wall-clock time on a day key. Date handles minutes past midnight and daylight-saving changes. */
@@ -45,7 +48,6 @@ function wallMs(dayKey: string, minutes: number): number {
 
 const clampMinutes = (m: number) => Math.min(24 * 60 - SNAP_MINUTES, Math.max(0, m));
 const snapMinutes = (m: number) => Math.round(m / SNAP_MINUTES) * SNAP_MINUTES;
-const minutesFromY = (clientY: number, top: number) => ((clientY - top) / HOUR_PX) * 60;
 
 function columnAt(x: number, y: number): string | null {
   const el = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-testid="time-column"]');
@@ -81,20 +83,24 @@ function TaskTick({ it, onToggle }: { it: CalendarItem; onToggle: (it: CalendarI
           onToggle(it);
         }
       }}
-      className={`float-left mr-1 mt-0.5 h-3 w-3 cursor-pointer rounded-full border-2 ${
-        done ? 'border-[var(--brand-purple)] bg-[var(--brand-purple)]' : 'border-[var(--text-secondary)] bg-transparent'
-      }`}
+      className={`float-left mr-1 mt-0.5 h-3 w-3 cursor-pointer rounded-full border-2 border-current ${done ? 'bg-current' : 'bg-transparent'}`}
     />
   );
 }
 
 export default function TimeGrid({ days, items, now, selectedKey, onOpenItem, onCreateAt, onMoveItem, onResizeItem, onContextItem, onOpenDay, onToggleTask }: TimeGridProps) {
+  const { hourPx, hour12, dimPast, shortEventsAs30, colourSet } = useCalendarDisplay();
   const scroller = useRef<HTMLDivElement>(null);
   const columns = `64px repeat(${days.length}, minmax(0, 1fr))`;
   const gesture = useRef<Gesture | null>(null);
   const suppressClickUntil = useRef(0);
   const [preview, setPreview] = useState<{ key: string; start: Date; end: Date } | null>(null);
   const [createPreview, setCreatePreview] = useState<{ dayKey: string; startMin: number; endMin: number } | null>(null);
+
+  // Pixels to minutes at the current density. The gesture handlers read this through `latest`, so a density change mid-drag stays consistent.
+  const minutesFromY = (clientY: number, top: number) => ((clientY - top) / hourPx) * 60;
+  // The length drawn for an event: its stored end, or 30 minutes when short events are drawn at 30. Stored times never change.
+  const shownEnd = (it: CalendarItem) => (shortEventsAs30 ? Math.max(it.end.getTime(), it.start.getTime() + MIN_CHIP_MS) : it.end.getTime());
 
   // Window listeners are registered once with stable references; the latest handlers are read through refs.
   const handlers = useRef({ move: (_e: PointerEvent) => {}, up: (_e: PointerEvent) => {}, key: (_e: KeyboardEvent) => {} });
@@ -248,14 +254,20 @@ export default function TimeGrid({ days, items, now, selectedKey, onOpenItem, on
     () =>
       days.map((day) => {
         const dayItems = itemsOnDay(displayItems, day);
+        const timed = dayItems.filter((it) => !it.allDay);
+        // Lanes are laid out on the drawn length, so overlapping short events still sit side by side.
+        const layout = layoutLanes(shortEventsAs30 ? timed.map((it) => ({ ...it, end: new Date(shownEnd(it)) })) : timed);
         return {
           day,
           key: toDateInput(day),
           allDay: dayItems.filter((it) => it.allDay),
-          timed: dayItems.filter((it) => !it.allDay),
+          timed,
+          layout,
         };
       }),
-    [days, displayItems],
+    // shownEnd depends only on shortEventsAs30, which is listed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [days, displayItems, shortEventsAs30],
   );
 
   return (
@@ -306,10 +318,10 @@ export default function TimeGrid({ days, items, now, selectedKey, onOpenItem, on
                       e.preventDefault();
                       onContextItem(it, e.clientX, e.clientY);
                     }}
-                    style={chipStyle(it)}
-                    className={`block w-full cursor-pointer truncate rounded px-1.5 py-0.5 text-left text-xs text-[var(--text-primary)] ${(it.completed || it.declined) ? 'line-through opacity-60' : ''} ${
-                      it.kind === 'draft' ? 'border border-dashed' : ''
-                    } ${selectedKey === it.key ? 'ring-2 ring-[var(--brand-purple)]' : ''}`}
+                    style={chipStyle(it, colourSet)}
+                    className={`block w-full cursor-pointer truncate rounded px-1.5 py-0.5 text-left text-xs ${
+                      it.completed || it.declined ? 'line-through opacity-60' : dimPast && it.end.getTime() < now.getTime() ? 'opacity-50' : ''
+                    } ${it.kind === 'draft' ? 'border border-dashed' : ''} ${selectedKey === it.key ? 'ring-2 ring-[var(--brand-purple)]' : ''}`}
                   >
                     {it.kind === 'task' && onToggleTask && <TaskTick it={it} onToggle={onToggleTask} />}
                     {it.title}
@@ -324,13 +336,12 @@ export default function TimeGrid({ days, items, now, selectedKey, onOpenItem, on
           <div className="relative grid select-none" style={{ gridTemplateColumns: columns }}>
             <div>
               {HOURS.map((h) => (
-                <div key={h} style={{ height: HOUR_PX }} className="relative pr-2 text-right text-[10px] text-[var(--text-muted)]">
-                  <span className="absolute -top-2 right-2">{hourLabel(h)}</span>
+                <div key={h} style={{ height: hourPx }} className="relative pr-2 text-right text-[10px] text-[var(--text-muted)]">
+                  <span className="absolute -top-2 right-2">{hourLabel(h, hour12)}</span>
                 </div>
               ))}
             </div>
-            {perDay.map(({ day, key, timed }) => {
-              const layout = layoutLanes(timed);
+            {perDay.map(({ day, key, timed, layout }) => {
               const today = isSameDay(day, now);
               const dayStart = startOfDay(day).getTime();
               const nextDayStart = addDays(startOfDay(day), 1).getTime();
@@ -342,16 +353,16 @@ export default function TimeGrid({ days, items, now, selectedKey, onOpenItem, on
                   data-date={key}
                   onPointerDown={(e) => beginCreate(e, key)}
                   className="relative cursor-crosshair border-l border-[var(--border-default)]"
-                  style={{ height: 24 * HOUR_PX }}
+                  style={{ height: 24 * hourPx }}
                 >
                   {HOURS.map((h) => (
-                    <div key={h} style={{ top: h * HOUR_PX }} className="pointer-events-none absolute left-0 right-0 border-t border-[var(--border-default)] opacity-60" />
+                    <div key={h} style={{ top: h * hourPx }} className="pointer-events-none absolute left-0 right-0 border-t border-[var(--border-default)] opacity-60" />
                   ))}
                   {today && (
                     <div
                       data-testid="now-line"
                       aria-label="Current time"
-                      style={{ top: minutesOfDay(now) * (HOUR_PX / 60) }}
+                      style={{ top: minutesOfDay(now) * (hourPx / 60) }}
                       className="pointer-events-none absolute left-0 right-0 z-10 border-t-2 border-red-500"
                     >
                       <span className="absolute -left-1 -top-[5px] h-2.5 w-2.5 rounded-full bg-red-500" />
@@ -360,7 +371,7 @@ export default function TimeGrid({ days, items, now, selectedKey, onOpenItem, on
                   {createPreview && createPreview.dayKey === key && (
                     <div
                       data-testid="create-preview"
-                      style={{ top: createPreview.startMin * (HOUR_PX / 60), height: Math.max(22, (createPreview.endMin - createPreview.startMin) * (HOUR_PX / 60) - 2) }}
+                      style={{ top: createPreview.startMin * (hourPx / 60), height: Math.max(22, (createPreview.endMin - createPreview.startMin) * (hourPx / 60) - 2) }}
                       className="pointer-events-none absolute left-1 right-1 z-20 rounded-md border border-dashed border-[var(--brand-purple)] bg-[var(--brand-purple)]/15 px-1.5 py-0.5 text-xs text-[var(--text-primary)]"
                     >
                       (No title)
@@ -369,9 +380,9 @@ export default function TimeGrid({ days, items, now, selectedKey, onOpenItem, on
                   {timed.map((it) => {
                     const lane = layout.get(it.key) ?? { lane: 0, lanes: 1 };
                     const s = Math.max(it.start.getTime(), dayStart);
-                    const e = Math.min(it.end.getTime(), nextDayStart);
-                    const top = ((s - dayStart) / 60_000) * (HOUR_PX / 60);
-                    const height = Math.max(22, ((e - s) / 60_000) * (HOUR_PX / 60) - 2);
+                    const e = Math.min(shownEnd(it), nextDayStart);
+                    const top = ((s - dayStart) / 60_000) * (hourPx / 60);
+                    const height = Math.max(22, ((e - s) / 60_000) * (hourPx / 60) - 2);
                     const width = 100 / lane.lanes;
                     const short = height <= 34;
                     const movable = it.kind !== 'google';
@@ -381,7 +392,7 @@ export default function TimeGrid({ days, items, now, selectedKey, onOpenItem, on
                         key={it.key}
                         role="button"
                         tabIndex={0}
-                        aria-label={`${it.title}, ${timeLabel(it.start)}`}
+                        aria-label={`${it.title}, ${timeLabel(it.start, hour12)}`}
                         onClick={(ev) => openChip(ev, it)}
                         onKeyDown={(ev) => chipKeys(ev, it)}
                         onPointerDown={(ev) => {
@@ -393,9 +404,9 @@ export default function TimeGrid({ days, items, now, selectedKey, onOpenItem, on
                           ev.stopPropagation();
                           onContextItem(it, ev.clientX, ev.clientY);
                         }}
-                        style={{ ...chipStyle(it), top, height, left: `${lane.lane * width}%`, width: `calc(${width}% - 4px)` }}
-                        className={`absolute cursor-pointer overflow-hidden rounded-md border-l-[3px] px-1.5 py-0.5 text-left text-xs text-[var(--text-primary)] ${
-                          (it.completed || it.declined) ? 'line-through opacity-60' : ''
+                        style={{ ...chipStyle(it, colourSet), top, height, left: `${lane.lane * width}%`, width: `calc(${width}% - 4px)` }}
+                        className={`absolute cursor-pointer overflow-hidden rounded-md border-l-[3px] px-1.5 py-0.5 text-left text-xs ${
+                          it.completed || it.declined ? 'line-through opacity-60' : dimPast && it.end.getTime() < now.getTime() ? 'opacity-50' : ''
                         } ${it.kind === 'draft' ? 'border border-dashed' : ''} ${selectedKey === it.key ? 'z-10 ring-2 ring-[var(--brand-purple)]' : ''} ${
                           preview?.key === it.key ? 'z-30 shadow-lg' : ''
                         }`}
@@ -403,12 +414,12 @@ export default function TimeGrid({ days, items, now, selectedKey, onOpenItem, on
                         {it.kind === 'task' && onToggleTask && <TaskTick it={it} onToggle={onToggleTask} />}
                         {short ? (
                           <span className="block truncate font-medium">
-                            {timeLabel(it.start)} {it.title}
+                            {timeLabel(it.start, hour12)} {it.title}
                           </span>
                         ) : (
                           <>
                             <span className="block truncate font-medium">{it.title}</span>
-                            <span className="block truncate text-[10px] text-[var(--text-secondary)]">{timeLabel(it.start)}</span>
+                            <span className="block truncate text-[10px] opacity-80">{timeLabel(it.start, hour12)}</span>
                           </>
                         )}
                         {resizable && (

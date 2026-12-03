@@ -1,6 +1,7 @@
 import { ReactNode, useEffect, useState } from 'react';
 import { NavLink, Link, useNavigate } from 'react-router-dom';
 import {
+  BookOpen,
   CheckSquare,
   ChevronsLeft,
   ChevronsRight,
@@ -9,7 +10,9 @@ import {
   LineChart,
   LogOut,
   Menu,
+  ListChecks,
   Moon,
+  Building2,
   Settings as SettingsIcon,
   Sun,
   CalendarDays,
@@ -22,6 +25,7 @@ import { useTheme } from '@/contexts/ThemeContext';
 import { useEntitlement } from '@/contexts/EntitlementContext';
 import { useUpgradeGate } from '@/components/premium/UpgradeGate';
 import { useFocus } from '@/contexts/FocusContext';
+import { ProductivityButton } from '@/components/activation/ProductivityPopup';
 import { formatClock } from '@/lib/focusTimer';
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from '@/components/ui/sheet';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -34,6 +38,8 @@ const NAV = [
   { to: '/tasks', label: 'Tasks', icon: CheckSquare },
   { to: '/calendar', label: 'Calendar', icon: CalendarDays },
   { to: '/groups', label: 'Groups', icon: Users },
+  { to: '/orgs', label: 'Organizations', icon: Building2 },
+  { to: '/my-work', label: 'My work', icon: ListChecks },
   { to: '/notes', label: 'Notes', icon: FileText },
   { to: '/milestones', label: 'Milestones', icon: Target },
   { to: '/clock', label: 'Focus', icon: Timer },
@@ -103,7 +109,7 @@ const PlanBadge = ({ compact = false }: { compact?: boolean }) => {
   return (
     <button
       type="button"
-      onClick={() => openGate({ kind: 'feature', name: 'TaskMate Pro', description: 'Free accounts see their tasks on the web and can create 2 notes and 1 milestone. Pro adds full task management on the web and removes the limits.' })}
+      onClick={() => openGate({ kind: 'feature', name: 'TaskMate Pro', description: 'Free accounts can create and manage tasks and teams on the web, with 2 notes and 1 milestone. Pro adds deadlines, extra reminders and location reminders, and removes the limits.' })}
       className="rounded-full border border-slate-300 px-2.5 py-0.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-white/15 dark:text-slate-200 dark:hover:bg-white/5"
     >
       {compact ? 'Free' : 'Free · Upgrade'}
@@ -129,6 +135,9 @@ const UserMenu = () => {
           <p className="truncate text-xs text-muted-foreground">{user?.email}</p>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={() => navigate('/dashboard?guide=1')}>
+          <BookOpen className="mr-2 h-4 w-4" /> Setup guide
+        </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => navigate('/settings')}>
           <SettingsIcon className="mr-2 h-4 w-4" /> Settings
         </DropdownMenuItem>
@@ -233,6 +242,7 @@ const AppLayout = ({ children, title, actions, isZenMode, fullBleed }: AppLayout
             <FocusPill />
             {actions}
             <PlanBadge compact />
+            <ProductivityButton />
             <button
               type="button"
               onClick={toggleTheme}

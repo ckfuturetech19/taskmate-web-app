@@ -42,15 +42,25 @@ export interface Entitlement {
   isTimeLimited: boolean;
 }
 
+/**
+ * What a user may do. Basic task and team actions are open to Free on the web; the paid
+ * fields below are the only things Pro adds there (they are shown locked to Free users).
+ */
 export type RestrictedAction =
   | 'task.create'
   | 'task.update'
   | 'task.complete'
   | 'task.delete'
   | 'task.subtask'
+  | 'group.manage'
+  /** Setting a deadline on a task (Pro). */
+  | 'task.deadline'
+  /** Extra reminders beyond the one reminder every task has (Pro). UI lock only: the web stores no extra reminders. */
+  | 'task.extraReminder'
+  /** Location reminders (Pro). UI lock only: the web has no location reminders. */
+  | 'task.location'
   | 'note.create'
-  | 'milestone.create'
-  | 'group.manage';
+  | 'milestone.create';
 
 /** Usage counts the limit checks need. */
 export interface Usage {
@@ -147,8 +157,16 @@ export function decide(action: RestrictedAction, ent: Entitlement, usage: Usage 
         ? { allowed: true }
         : { allowed: false, reason: 'limit-reached', feature: action, used, limit: FREE_LIMITS.milestones };
     }
+    case 'task.create':
+    case 'task.update':
+    case 'task.complete':
+    case 'task.delete':
+    case 'task.subtask':
+    case 'group.manage':
+      // Free users can create, edit, complete and delete tasks and teams on the web.
+      return { allowed: true };
     default:
-      // Every task mutation is Pro-only on the web.
+      // Paid fields (deadline, extra reminders, location) and anything not listed above fail closed.
       return { allowed: false, reason: 'pro-only', feature: action };
   }
 }

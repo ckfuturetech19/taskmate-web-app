@@ -24,9 +24,20 @@ export function addDays(d: Date, n: number): Date {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 }
 
-/** Sunday-based week start, like Google Calendar's default. */
-export function startOfWeek(d: Date): Date {
-  return addDays(startOfDay(d), -d.getDay());
+/** Start of the week holding d. `weekStart` is the first day: 0 Sunday (default), 1 Monday, 6 Saturday. */
+export function startOfWeek(d: Date, weekStart: number = 0): Date {
+  return addDays(startOfDay(d), -((d.getDay() - weekStart + 7) % 7));
+}
+
+const WEEK_MS = 7 * 86_400_000;
+
+/**
+ * Week number of the week holding d. Week 1 is the week that contains 1 January, the rule Google Calendar uses by default.
+ */
+export function weekNumber(d: Date, weekStart: number = 0): number {
+  const start = startOfWeek(d, weekStart);
+  const jan1Week = startOfWeek(new Date(addDays(start, 6).getFullYear(), 0, 1), weekStart);
+  return Math.round((start.getTime() - jan1Week.getTime()) / WEEK_MS) + 1;
 }
 
 export function startOfMonth(d: Date): Date {
@@ -37,10 +48,10 @@ export function isSameDay(a: Date, b: Date): boolean {
   return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 }
 
-/** Localised narrow weekday names, Sunday first. */
-export function weekdayHeaders(): string[] {
-  // 4 Jan 2026 is a Sunday.
-  return Array.from({ length: 7 }, (_, i) => new Date(2026, 0, 4 + i).toLocaleString(undefined, { weekday: 'narrow' }));
+/** Localised narrow weekday names, starting from `weekStart` (0 Sunday by default). */
+export function weekdayHeaders(weekStart: number = 0): string[] {
+  // 4 Jan 2026 is a Sunday, so 4 Jan + n has getDay() === n.
+  return Array.from({ length: 7 }, (_, i) => new Date(2026, 0, 4 + ((weekStart + i) % 7)).toLocaleString(undefined, { weekday: 'narrow' }));
 }
 
 export function isSameMonth(a: Date, b: Date): boolean {
@@ -53,13 +64,14 @@ export function visibleRange(
   anchor: Date,
   customDays: number = DEFAULT_CUSTOM_DAYS,
   scheduleDays: number = SCHEDULE_PAGE_DAYS,
+  weekStart: number = 0,
 ): { start: Date; end: Date; days: Date[] } {
   if (view === 'day') {
     const s = startOfDay(anchor);
     return { start: s, end: addDays(s, 1), days: [s] };
   }
   if (view === 'week') {
-    const s = startOfWeek(anchor);
+    const s = startOfWeek(anchor, weekStart);
     const days = Array.from({ length: 7 }, (_, i) => addDays(s, i));
     return { start: s, end: addDays(s, 7), days };
   }
@@ -79,7 +91,7 @@ export function visibleRange(
   }
   // Month: six full weeks so the grid is always rectangular.
   const first = startOfMonth(anchor);
-  const s = startOfWeek(first);
+  const s = startOfWeek(first, weekStart);
   const days = Array.from({ length: 42 }, (_, i) => addDays(s, i));
   return { start: s, end: addDays(s, 42), days };
 }
@@ -125,7 +137,7 @@ export function shortRangeTitle(first: Date, last: Date): string {
   return `${mon(first)} ${first.getFullYear()} – ${mon(last)} ${last.getFullYear()}`;
 }
 
-export function formatRangeTitle(view: CalendarView, anchor: Date, customDays: number = DEFAULT_CUSTOM_DAYS): string {
+export function formatRangeTitle(view: CalendarView, anchor: Date, customDays: number = DEFAULT_CUSTOM_DAYS, weekStart: number = 0): string {
   if (view === 'day') return anchor.toLocaleString(undefined, { month: 'long', day: 'numeric', year: 'numeric' });
   if (view === 'month') return anchor.toLocaleString(undefined, { month: 'long', year: 'numeric' });
   if (view === 'year') return String(anchor.getFullYear());
@@ -133,7 +145,7 @@ export function formatRangeTitle(view: CalendarView, anchor: Date, customDays: n
     const { days } = visibleRange('schedule', anchor);
     return shortRangeTitle(days[0], days[days.length - 1]);
   }
-  const { days } = visibleRange(view === 'custom' ? 'custom' : 'week', anchor, customDays);
+  const { days } = visibleRange(view === 'custom' ? 'custom' : 'week', anchor, customDays, SCHEDULE_PAGE_DAYS, weekStart);
   return shortRangeTitle(days[0], days[days.length - 1]);
 }
 

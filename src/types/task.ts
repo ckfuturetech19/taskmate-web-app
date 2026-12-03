@@ -79,6 +79,8 @@ export interface Task {
   isGroupTask?: boolean;
   groupId?: string;
   groupMembers?: string[];
+  /** The member a team task is assigned to (the field the Android app and the rules use). */
+  assignedToId?: string;
   groupOwnerId?: string;
   // Calendar integration fields
   isFromSystemCalendar?: boolean;

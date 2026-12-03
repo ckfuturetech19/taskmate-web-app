@@ -4,7 +4,7 @@
  * Dates and times in a draft are wall-clock values in `timeZone` (and `endTimeZone` when zones differ).
  */
 import type { CalendarEvent, EventInput, Guest, GuestPermissions, Reminder, StoredRecurrence, Busy, Visibility, Occurrence } from './calendarEvents';
-import { defaultTimeZone, guestResponse, instantOf, plainOf, zonedParts } from './calendarEvents';
+import { defaultTimeZone, instantOf, plainOf, zonedParts } from './calendarEvents';
 import { DEFAULT_EVENT_MINUTES } from './calendarUtils';
 import { formatPlainDate, parsePlainDate } from './calendarEngine';
 
@@ -39,12 +39,24 @@ export interface EventDraft {
   guestPermissions: GuestPermissions;
   /** Tasks: the TaskMate task id when editing a task. */
   taskId: string | null;
+  /** Tasks: the list the task goes to; null is the default list. */
+  listId: string | null;
   completed: boolean;
 }
 
 export const DEFAULT_PERMISSIONS: GuestPermissions = { modify: false, invite: true, seeList: true };
 
 export const DEFAULT_REMINDER: Reminder = { method: 'notification', minutes: 30 };
+
+/** What a new event starts with, from the saved calendar settings. */
+export interface EventDefaults {
+  durationMinutes: number;
+  /** Minutes before the start for the timed reminder. null: no reminder. */
+  reminderMinutes: number | null;
+  guestPermissions: GuestPermissions;
+}
+
+export const DEFAULT_EVENT_DEFAULTS: EventDefaults = { durationMinutes: 60, reminderMinutes: 30, guestPermissions: DEFAULT_PERMISSIONS };
 
 function dateKey(d: Date): string {
   return formatPlainDate(plainOf({ year: d.getFullYear(), month: d.getMonth() + 1, day: d.getDate() }));
@@ -54,11 +66,24 @@ function minutesOf(d: Date): number {
   return d.getHours() * 60 + d.getMinutes();
 }
 
+/** Next whole hour when the anchor is today; 9:00 on any other day. Used by every Create entry. */
+export function defaultStart(anchor: Date, now: Date = new Date()): Date {
+  const sameDay = anchor.toDateString() === now.toDateString();
+  const base = sameDay ? new Date(now) : new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate(), 9, 0);
+  base.setMinutes(0, 0, 0);
+  return sameDay ? new Date(base.getTime() + 3600_000) : base;
+}
+
 /** A new draft from a clicked slot (timed) or a clicked day (all-day). */
-export function newDraft(start: Date, opts: { allDay?: boolean; durationMinutes?: number; calendarId?: string; kind?: DraftKind; title?: string } = {}): EventDraft {
+export function newDraft(
+  start: Date,
+  opts: { allDay?: boolean; durationMinutes?: number; calendarId?: string; kind?: DraftKind; title?: string; defaults?: EventDefaults } = {},
+): EventDraft {
   const tz = defaultTimeZone();
   const allDay = opts.allDay === true;
-  const minutes = opts.durationMinutes ?? (opts.kind === 'task' ? 30 : 60);
+  const isTask = opts.kind === 'task';
+  const defaults = opts.defaults ?? DEFAULT_EVENT_DEFAULTS;
+  const minutes = opts.durationMinutes ?? (isTask ? 30 : defaults.durationMinutes);
   const startMinutes = allDay ? 0 : minutesOf(start);
   const endAbs = new Date(start.getTime() + minutes * 60_000);
   const endMinutes = allDay ? 0 : Math.min(24 * 60 - 1, minutesOf(endAbs));
@@ -78,15 +103,16 @@ export function newDraft(start: Date, opts: { allDay?: boolean; durationMinutes?
     recurrence: null,
     calendarId: opts.calendarId ?? 'primary',
     color: null,
-    busy: opts.kind === 'task' ? 'free' : 'busy',
+    busy: isTask ? 'free' : 'busy',
     visibility: 'default',
-    reminders: [{ ...DEFAULT_REMINDER, minutes: allDay ? 0 : 30 }],
+    reminders: isTask || allDay ? [{ ...DEFAULT_REMINDER, minutes: allDay ? 0 : 30 }] : defaults.reminderMinutes === null ? [] : [{ ...DEFAULT_REMINDER, minutes: defaults.reminderMinutes }],
     location: '',
     videoLink: '',
     description: '',
     guests: [],
-    guestPermissions: DEFAULT_PERMISSIONS,
+    guestPermissions: isTask ? DEFAULT_PERMISSIONS : { ...defaults.guestPermissions },
     taskId: null,
+    listId: null,
     completed: false,
   };
 }
@@ -128,10 +154,11 @@ export function draftFromEvent(ev: CalendarEvent, occ?: Occurrence): EventDraft 
     location: ex?.location ?? ev.location,
     videoLink: ex?.videoLink ?? ev.videoLink,
     description: ex?.description ?? ev.description,
-    // Replies come from `rsvps`, so the editor shows the guests' latest answers.
-    guests: ev.guests.map((g) => ({ ...g, response: guestResponse(ev, g.email) })),
+    // The guest rows carry each guest's latest reply.
+    guests: ev.guests,
     guestPermissions: ev.guestPermissions,
     taskId: null,
+    listId: null,
     completed: false,
   };
 }

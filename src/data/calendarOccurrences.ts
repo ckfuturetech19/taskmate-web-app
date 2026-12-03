@@ -5,26 +5,36 @@
 import type { CalendarEvent, EventException, EventInput, Occurrence } from '@/lib/calendarEvents';
 import { eventToInput } from '@/lib/calendarEvents';
 import { addPlainDays, dayCountBetween, followOnRecurrence, type Scope } from '@/lib/calendarSeries';
-import { createEvent, restoreEventSnapshot, saveEvent, setException, splitSeries, trashEvent } from './calendarRepo';
+import { fetchGuests, createEvent, restoreEventSnapshot, saveEvent, setException, splitSeries, trashEvent, type GuestEdit } from './calendarRepo';
 
 export type Undo = () => Promise<void>;
-export type { Scope };
+export type { Scope, GuestEdit };
 
-/** Saves the whole event (non-repeating, or a repeating event with "All events"). */
-export async function saveSeries(uid: string, ev: CalendarEvent, input: EventInput): Promise<Undo> {
-  await saveEvent(uid, ev.id, input, ev.version);
+/**
+ * Saves the whole event (non-repeating, or a repeating event with "All events"). `guests` is the
+ * editor's guest list change; drags and resizes pass nothing, so the guest rows stay as they are.
+ */
+export async function saveSeries(uid: string, ev: CalendarEvent, input: EventInput, guests: GuestEdit | null = null): Promise<Undo> {
+  await saveEvent(uid, ev.id, input, ev.version, guests);
   return () => restoreEventSnapshot(uid, ev.id, ev);
 }
 
 /** Changes one occurrence (time, title, place, colour) with the chosen scope. */
-export async function changeOccurrence(uid: string, ev: CalendarEvent, occ: Occurrence, next: EventInput, scope: Scope): Promise<Undo> {
-  if (!ev.isRecurring) return saveSeries(uid, ev, next);
+export async function changeOccurrence(
+  uid: string,
+  ev: CalendarEvent,
+  occ: Occurrence,
+  next: EventInput,
+  scope: Scope,
+  guests: GuestEdit | null = null,
+): Promise<Undo> {
+  if (!ev.isRecurring) return saveSeries(uid, ev, next, guests);
   if (scope === 'all' || occ.originalDate === ev.startDate) {
     // Shift the series by however far this occurrence moved, keeping its span in days.
     const delta = dayCountBetween(occ.originalDate, next.startDate);
     const seriesStart = addPlainDays(ev.startDate, delta);
     const span = dayCountBetween(next.startDate, next.endDate);
-    return saveSeries(uid, ev, { ...next, startDate: seriesStart, endDate: addPlainDays(seriesStart, span) });
+    return saveSeries(uid, ev, { ...next, startDate: seriesStart, endDate: addPlainDays(seriesStart, span) }, guests);
   }
   if (scope === 'this') {
     const prev = ev.exceptions[occ.originalDate];
@@ -45,9 +55,12 @@ export async function changeOccurrence(uid: string, ev: CalendarEvent, occ: Occu
       await setException(uid, ev.id, occ.originalDate, prev ? withoutDate(prev) : null);
     };
   }
-  // This and following: the old series stops before this day; the edited day starts a new series.
+  // This and following: the old series stops before this day; the edited day starts a new series
+  // with the guest list (the editor's, or the current rows when this was a drag).
+  const newGuests = guests ? guests.next : (await fetchGuests(uid, ev.id)) ?? [];
   const { newId, before } = await splitSeries(uid, ev.id, occ.originalDate, (current) => ({
     ...next,
+    guests: newGuests,
     recurrence: followOnRecurrence(current, occ.originalDate),
   }));
   return async () => {
@@ -78,7 +91,8 @@ export async function removeOccurrence(uid: string, ev: CalendarEvent, occ: Occu
 
 /** A copy of an event as a new event. */
 export async function duplicateEvent(uid: string, ev: CalendarEvent): Promise<Undo> {
-  const id = await createEvent(uid, { ...eventToInput(ev), recurrence: null });
+  const guests = ev.guestsLoaded ? ev.guests : (await fetchGuests(uid, ev.id)) ?? [];
+  const id = await createEvent(uid, { ...eventToInput(ev), guests, recurrence: null });
   return () => trashEvent(uid, id).then(() => undefined);
 }
 

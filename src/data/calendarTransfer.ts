@@ -7,6 +7,7 @@ import { calendarToIcs, exceptionsForMaster, parseGoogleCsv, parseIcs, type Impo
 import type { EventInput, Reminder } from '@/lib/calendarEvents';
 import { makeZip } from '@/lib/zip';
 import { createEvent, fetchCalendarEvents, setException } from './calendarRepo';
+import { guestEmailProblem } from '@/lib/calendarEvents';
 
 export interface ImportSummary {
   created: number;
@@ -35,7 +36,10 @@ export async function importCalendarFile(args: ImportArgs): Promise<ImportSummar
 
   const save = async (input: EventInput, reminders: Reminder[]): Promise<string | null> => {
     try {
-      const id = await createEvent(args.ownerUid, { ...input, calendarId: args.calendarId, reminders }, args.actorUid);
+      // An attendee address that is not valid is left out (the event still imports), and the summary says so.
+      const guests = input.guests.filter((g) => guestEmailProblem(g.email) === null);
+      if (guests.length !== input.guests.length) summary.warnings.push(`${input.title || 'An event'}: some guest addresses were not valid and were left out.`);
+      const id = await createEvent(args.ownerUid, { ...input, guests, calendarId: args.calendarId, reminders }, args.actorUid);
       summary.created += 1;
       return id;
     } catch (err) {

@@ -7,12 +7,15 @@ import { toast } from '@/components/ui/sonner';
 import { db } from '@/lib/firebase';
 import { createTask, deleteTasks, updateTask } from '@/data/repos';
 import { createTaskList, deleteTaskList, renameTaskList, subscribeTaskLists } from '@/data/taskListRepo';
+import { markLessonLearned, saveOnboarding } from '@/data/onboardingRepo';
+import { useOnboardingAnswers } from '@/hooks/useOnboarding';
 import type { CalendarSurface } from '@/lib/calendarPrefs';
 import { DEFAULT_LIST_ID, DEFAULT_LIST_NAME, dueLabel, inView, isOldCompleted, listIdOf, sortTasks, type SortMode, type TaskView } from '@/lib/tasksView';
 import type { Task, TaskList } from '@/types/task';
 import SurfaceToggle from './SurfaceToggle';
 import TaskListCard, { type NewTaskInput } from './TaskListCard';
 import TasksSidebar from './TasksSidebar';
+import type { PopupAnchor } from './DayPopup';
 
 interface TasksPaneProps {
   uid: string;
@@ -22,7 +25,10 @@ interface TasksPaneProps {
   onToggleSidebar: () => void;
   surface: CalendarSurface;
   onSurface: (surface: CalendarSurface) => void;
-  onCreate: () => void;
+  /** The Create menu's Task item: the task popup beside the button. */
+  onCreate: (anchor: PopupAnchor | null) => void;
+  onCreateEvent: () => void;
+  onCreateSchedule: () => void;
   onOpenTask: (task: Task) => void;
 }
 
@@ -108,12 +114,17 @@ function printTasks(title: string, list: Task[]): void {
  * Tasks mode: the sidebar and the list cards, in place of the calendar grid.
  * Reads the lists live and writes through the same entitlement-guarded repos as the rest of the app.
  */
-export default function TasksPane({ uid, tasks, sidebarOpen, onToggleSidebar, surface, onSurface, onCreate, onOpenTask }: TasksPaneProps) {
+export default function TasksPane({ uid, tasks, sidebarOpen, onToggleSidebar, surface, onSurface, onCreate, onCreateEvent, onCreateSchedule, onOpenTask }: TasksPaneProps) {
   const ctx = useMemo(() => ({ db, uid }), [uid]);
   const [lists, setLists] = useState<TaskList[]>([]);
   const [viewState, setViewState] = useState<TaskView>({ kind: 'all' });
-  const [sorts, setSorts] = useState<Record<string, SortMode>>({});
-  const [shown, setShown] = useState<Record<string, boolean>>({});
+  // Which lists show in All tasks, and each card's sort, are saved on the account so every device shows the same.
+  const { answers: prefs } = useOnboardingAnswers(uid);
+  const shown: Record<string, boolean> = prefs.taskListsShown ?? {};
+  const sorts = (prefs.taskSorts ?? {}) as Record<string, SortMode>;
+  const savePrefs = (patch: { taskListsShown?: Record<string, boolean>; taskSorts?: Record<string, SortMode> }) => {
+    saveOnboarding(uid, patch).catch(() => toast('Could not save that. Try again.'));
+  };
   const [pending, setPending] = useState<Pending>(null);
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
@@ -184,6 +195,8 @@ export default function TasksPane({ uid, tasks, sidebarOpen, onToggleSidebar, su
         priorityLevel: 'none',
         isCompleted: false,
       });
+      // Lesson 5 "Add tasks to a project": a list is this app's project.
+      if (listId !== DEFAULT_LIST_ID) markLessonLearned(uid, 'l05');
       return true;
     } catch (e) {
       toast(errorText(e));
@@ -201,7 +214,12 @@ export default function TasksPane({ uid, tasks, sidebarOpen, onToggleSidebar, su
   };
 
   const toggle = (task: Task) => void withId(task, (id) => updateTask(ctx, id, { isCompleted: !task.isCompleted }));
-  const star = (task: Task) => void withId(task, (id) => updateTask(ctx, id, { starred: !task.starred }));
+  // Lesson 15 "Star important tasks": ticked the first time a task is starred.
+  const star = (task: Task) =>
+    void withId(task, async (id) => {
+      await updateTask(ctx, id, { starred: !task.starred });
+      if (!task.starred) markLessonLearned(uid, 'l15');
+    });
 
   const confirm = async () => {
     if (!pending) return;
@@ -253,8 +271,10 @@ export default function TasksPane({ uid, tasks, sidebarOpen, onToggleSidebar, su
             allOpen={allOpen}
             starredOpen={starredOpen}
             shown={shown}
-            onShown={(id, v) => setShown((s) => ({ ...s, [id]: v }))}
+            onShown={(id, v) => savePrefs({ taskListsShown: { ...shown, [id]: v } })}
             onCreate={onCreate}
+            onCreateEvent={onCreateEvent}
+            onCreateSchedule={onCreateSchedule}
             onNewList={() => {
               setName('');
               setPending({ kind: 'newList' });
@@ -297,7 +317,7 @@ export default function TasksPane({ uid, tasks, sidebarOpen, onToggleSidebar, su
                   isDefault={card.isDefault}
                   tasks={card.tasks}
                   sort={sort}
-                  onSort={(s) => setSorts((m) => ({ ...m, [card.key]: s }))}
+                  onSort={(s) => savePrefs({ taskSorts: { ...sorts, [card.key]: s } })}
                   onAdd={addTask(card.listId)}
                   onToggle={toggle}
                   onStar={star}

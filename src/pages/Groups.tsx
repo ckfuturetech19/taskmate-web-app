@@ -5,7 +5,6 @@ import AppLayout from '@/components/app/AppLayout';
 import { EmptyState, ErrorNotice, Panel, SkeletonRows, btnPrimary, btnSecondary, inputCls } from '@/components/app/kit';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { useAuth } from '@/contexts/AuthContext';
-import { useEntitlement } from '@/contexts/EntitlementContext';
 import { useUpgradeGate } from '@/components/premium/UpgradeGate';
 import { useMyGroups } from '@/hooks/useGroups';
 import { createGroup, joinGroup, MAX_OWNED_GROUPS, normalizeJoinCode } from '@/data/groupsRepo';
@@ -17,8 +16,7 @@ type Mode = 'create' | 'join' | null;
 const Groups = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const { entitlement, loading: planLoading } = useEntitlement();
-  const { gateFor, handleError } = useUpgradeGate();
+  const { handleError } = useUpgradeGate();
   const { groups, loading, error, membershipsAvailable } = useMyGroups();
   const [mode, setMode] = useState<Mode>(null);
   const [name, setName] = useState('');
@@ -28,10 +26,8 @@ const Groups = () => {
   const [formError, setFormError] = useState('');
 
   const owned = groups.filter((g) => g.ownerId === user?.id).length;
-  const canManage = entitlement.isPro;
 
   const open = (m: Exclude<Mode, null>) => {
-    if (!canManage) return gateFor('group.manage', { reason: entitlement.isUnverified ? 'unverified' : 'pro-only' });
     setName(''); setDescription(''); setCode(''); setFormError(''); setMode(m);
   };
 
@@ -61,8 +57,8 @@ const Groups = () => {
 
   const actions = (
     <div className="flex gap-2">
-      <button type="button" onClick={() => open('join')} disabled={planLoading} className={btnSecondary}><UserPlus className="h-4 w-4" aria-hidden="true" /><span className="max-sm:sr-only">Join with code</span></button>
-      <button type="button" onClick={() => open('create')} disabled={planLoading} className={btnPrimary}><Plus className="h-4 w-4" aria-hidden="true" /><span className="max-sm:sr-only">New group</span>{!canManage && <span className="ml-0.5 rounded bg-white/20 px-1 text-[10px] font-bold tracking-wide max-sm:hidden">PRO</span>}</button>
+      <button type="button" onClick={() => open('join')} className={btnSecondary}><UserPlus className="h-4 w-4" aria-hidden="true" /><span className="max-sm:sr-only">Join with code</span></button>
+      <button type="button" onClick={() => open('create')} className={btnPrimary}><Plus className="h-4 w-4" aria-hidden="true" /><span className="max-sm:sr-only">New group</span></button>
     </div>
   );
 

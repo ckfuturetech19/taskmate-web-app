@@ -1,9 +1,10 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Copy, MapPin, Pencil, Repeat, Trash2, Users, Video, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { defaultTimeZone, guestResponse, type CalendarEvent, type GuestResponse, type Occurrence } from '@/lib/calendarEvents';
+import { defaultTimeZone, type CalendarEvent, type GuestResponse, type Occurrence } from '@/lib/calendarEvents';
 import { repeatSummary } from '@/lib/calendarRecurrence';
 import { timeLabel } from '@/lib/calendarItems';
+import { useCalendarDisplay } from '@/lib/calendarPrefs';
 import { plainText } from '@/lib/htmlText';
 import type { PopupAnchor } from './DayPopup';
 
@@ -27,6 +28,8 @@ interface EventDetailsProps {
   onRespond?: (response: GuestResponse) => void;
   /** For an invitation: removes it from the guest's calendar. */
   onHideInvite?: () => void;
+  /** For an invitation the guest may extend ("Invite others"): adds a person by email. Resolves false when it did not go through. */
+  onAddGuest?: (email: string) => Promise<boolean>;
 }
 
 const RESPONSE: Record<string, string> = { yes: 'Going', no: 'Declined', maybe: 'Maybe', waiting: 'Awaiting reply' };
@@ -37,7 +40,7 @@ const REPLY_OPTIONS: Array<{ value: GuestResponse; label: string }> = [
 ];
 
 /** Human text for the occurrence's dates, e.g. "Mon, Dec 7 · 9:00 AM – 10:30 AM". */
-function whenLabel(ev: CalendarEvent, occ: Occurrence): string {
+function whenLabel(ev: CalendarEvent, occ: Occurrence, hour12?: boolean): string {
   if (occ.allDay) {
     const first = occ.start;
     const last = new Date(occ.end.getTime() - 1);
@@ -46,7 +49,46 @@ function whenLabel(ev: CalendarEvent, occ: Occurrence): string {
   }
   const date = occ.start.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
   const zone = ev.timeZone !== defaultTimeZone() ? ` (${ev.timeZone.replace(/_/g, ' ')})` : '';
-  return `${date} · ${timeLabel(occ.start)} – ${timeLabel(occ.end)}${zone}`;
+  return `${date} · ${timeLabel(occ.start, hour12)} – ${timeLabel(occ.end, hour12)}${zone}`;
+}
+
+/** For a guest with "Invite others": adds a person to the event by email. Clears itself once the person is added. */
+function InviteOthers({ onAdd }: { onAdd: (email: string) => Promise<boolean> }) {
+  const [address, setAddress] = useState('');
+  const [busy, setBusy] = useState(false);
+  const valid = /.+@.+\..+/.test(address.trim());
+  const submit = async () => {
+    if (!valid || busy) return;
+    setBusy(true);
+    const done = await onAdd(address.trim());
+    setBusy(false);
+    if (done) setAddress('');
+  };
+  return (
+    <form
+      aria-label="Invite others"
+      className="space-y-2 border-t border-[var(--border-default)] pt-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void submit();
+      }}
+    >
+      <p className="text-xs font-medium uppercase tracking-wide text-[var(--text-secondary)]">Invite others</p>
+      <div className="flex gap-2">
+        <input
+          type="email"
+          aria-label="Email address to invite"
+          value={address}
+          onChange={(e) => setAddress(e.target.value)}
+          placeholder="name@example.com"
+          className="min-w-0 flex-1 rounded-lg border border-[var(--border-default)] bg-[var(--bg-card)] px-2 py-1.5 text-sm"
+        />
+        <Button type="submit" size="sm" variant="outline" className="rounded-full" disabled={!valid || busy}>
+          {busy ? 'Adding…' : 'Invite'}
+        </Button>
+      </div>
+    </form>
+  );
 }
 
 /** Summary card for one of your own events. Edit, duplicate and delete live here and in the editor. */
@@ -64,13 +106,14 @@ export default function EventDetails({
   viewerEmail = '',
   onRespond,
   onHideInvite,
+  onAddGuest,
 }: EventDetailsProps) {
   const ref = useRef<HTMLDivElement>(null);
   const isInvitation = ev.access === 'guest';
   /** Guests see the list only when the organiser allowed it; the owner always does. */
   const showGuests = !isInvitation || ev.guestPermissions.seeList;
-  const myReply = viewerEmail ? guestResponse(ev, viewerEmail) : 'waiting';
 
+  const { hour12 } = useCalendarDisplay();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -90,6 +133,9 @@ export default function EventDetails({
   const top = anchor ? Math.min(Math.max(16, anchor.top), window.innerHeight - 420) : 96;
   const description = plainText(ev.description);
   const guests = ev.guests;
+  // A guest's own reply comes from their row (ev.myResponse); otherwise it is found in the loaded list.
+  const myKey = viewerEmail.trim().toLowerCase();
+  const myReply: GuestResponse = ev.myResponse ?? guests.find((g) => g.email.trim().toLowerCase() === myKey)?.response ?? 'waiting';
   const repeat = ev.recurrence ? repeatSummary(ev.startDate, ev.recurrence) : null;
 
   return (
@@ -121,7 +167,7 @@ export default function EventDetails({
           </div>
         </div>
 
-        <p className="text-sm text-[var(--text-primary)]">{whenLabel(ev, occ)}</p>
+        <p className="text-sm text-[var(--text-primary)]">{whenLabel(ev, occ, hour12)}</p>
         {repeat && (
           <p className="flex items-center gap-2 text-sm text-[var(--text-secondary)]">
             <Repeat className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -169,6 +215,8 @@ export default function EventDetails({
           </div>
         )}
 
+        {onAddGuest && isInvitation && ev.guestPermissions.invite && <InviteOthers onAdd={onAddGuest} />}
+
         {showGuests && guests.length > 0 && (
           <div className="space-y-2 border-t border-[var(--border-default)] pt-3">
             <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-[var(--text-secondary)]">
@@ -176,7 +224,7 @@ export default function EventDetails({
             </p>
             <ul className="space-y-1 text-sm">
               {guests.map((g) => {
-                const response = guestResponse(ev, g.email);
+                const response = g.response;
                 return (
                   <li key={g.id} className="flex items-center justify-between gap-2">
                     <span className="min-w-0 truncate">{g.email}</span>
@@ -198,11 +246,6 @@ export default function EventDetails({
                 ? `You are invited by ${ev.ownerEmail || 'the organiser'}. Only people with edit access can change the event.`
                 : `You can see this event. Only people with edit access to ${calendarName} can change it.`}
             </p>
-            {onHideInvite && (
-              <Button type="button" variant="ghost" size="sm" className="rounded-full" onClick={onHideInvite}>
-                Remove from my calendar
-              </Button>
-            )}
           </div>
         ) : (
           <div className="flex flex-wrap gap-2 border-t border-[var(--border-default)] pt-3">
@@ -213,6 +256,14 @@ export default function EventDetails({
             )}
             <Button type="button" variant="outline" size="sm" className="rounded-full" onClick={onEdit}>
               More options
+            </Button>
+          </div>
+        )}
+
+        {onHideInvite && (
+          <div className="border-t border-[var(--border-default)] pt-3">
+            <Button type="button" variant="ghost" size="sm" className="rounded-full" onClick={onHideInvite}>
+              Remove from my calendar
             </Button>
           </div>
         )}

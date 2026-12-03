@@ -37,6 +37,12 @@ export function repeatOptions(startDate: string, current: StoredRecurrence | nul
   return { value, options };
 }
 
+/** The rule a "Custom…" choice starts from: every week on the start day, with no end. */
+export function defaultCustomRule(startDate: string): StoredRecurrence {
+  const wd = new Date(`${startDate}T12:00:00`).getDay() as Weekday;
+  return { freq: 'WEEKLY', interval: 1, byDay: [wd] };
+}
+
 function sameRule(a: StoredRecurrence | null, b: StoredRecurrence | null): boolean {
   if (!a || !b) return a === b;
   if (a.freq !== b.freq || (a.interval || 1) !== (b.interval || 1)) return false;

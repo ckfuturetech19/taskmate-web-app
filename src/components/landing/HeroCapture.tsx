@@ -190,7 +190,7 @@ export default function HeroCapture() {
                       )}
                       {t.priority && (
                         <Chip icon={<Flag className="h-3 w-3" />} tone="rose">
-                          {t.priority === 'high' ? 'High priority' : 'Low priority'}
+                          {t.priority === 'high' ? 'High priority' : t.priority === 'medium' ? 'Medium priority' : 'Low priority'}
                         </Chip>
                       )}
                     </div>

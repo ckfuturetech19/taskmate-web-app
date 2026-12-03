@@ -5,6 +5,7 @@ import { subscribeEvents, type SharedRead } from '@/data/calendarRepo';
 import { expandEvent, exceptionMap, type CalendarEvent } from '@/lib/calendarEvents';
 import { DEFAULT_EVENT_COLOR, timeLabel } from '@/lib/calendarItems';
 import { addDays, startOfDay, startOfMonth, startOfWeek, visibleRange, type CalendarView } from '@/lib/calendarUtils';
+import { useCalendarDisplay } from '@/lib/calendarPrefs';
 import { buildPrintHtml, PRINT_FONT_SIZES, type PrintRow } from '@/lib/calendarPrint';
 
 type RangeId = 'view' | 'week' | 'fortnight' | 'month';
@@ -25,16 +26,16 @@ interface PrintPreviewProps {
 const isWeekend = (d: Date) => d.getDay() === 0 || d.getDay() === 6;
 
 /** The date span a print range covers, and a label for the preview. */
-function rangeOf(id: RangeId, view: CalendarView, anchor: Date, customDays: number): { start: Date; end: Date; label: string } {
+function rangeOf(id: RangeId, view: CalendarView, anchor: Date, customDays: number, weekStart: number): { start: Date; end: Date; label: string } {
   const fmt = (d: Date) => d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
   let start: Date;
   let end: Date;
   if (id === 'view') {
-    const r = visibleRange(view, anchor, customDays);
+    const r = visibleRange(view, anchor, customDays, undefined, weekStart);
     start = r.start;
     end = r.end;
   } else if (id === 'week') {
-    start = startOfWeek(anchor);
+    start = startOfWeek(anchor, weekStart);
     end = addDays(start, 7);
   } else if (id === 'fortnight') {
     start = startOfDay(anchor);
@@ -57,6 +58,7 @@ const RANGE_OPTIONS: Array<{ value: RangeId; label: string }> = [
 /** Print preview: pick the range and layout, see it live, then print. The preview is the document that prints. */
 export default function PrintPreviewDialog(props: PrintPreviewProps) {
   const { open, onClose, uid, sharedList, isOn, view, anchor, customDays } = props;
+  const { weekStart, hour12 } = useCalendarDisplay();
   const [range, setRange] = useState<RangeId>('view');
   const [fontPt, setFontPt] = useState(PRINT_FONT_SIZES[1].pt);
   const [landscape, setLandscape] = useState(false);
@@ -76,7 +78,7 @@ export default function PrintPreviewDialog(props: PrintPreviewProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  const { start, end, label } = useMemo(() => rangeOf(range, view, anchor, customDays), [range, view, anchor, customDays]);
+  const { start, end, label } = useMemo(() => rangeOf(range, view, anchor, customDays, weekStart), [range, view, anchor, customDays, weekStart]);
   const fromMs = start.getTime();
   const toMs = end.getTime();
 
@@ -99,7 +101,7 @@ export default function PrintPreviewDialog(props: PrintPreviewProps) {
           ms: occ.start.getTime(),
           row: {
             day: occ.startDate,
-            time: occ.allDay ? 'All day' : `${timeLabel(occ.start)} – ${timeLabel(occ.end)}`,
+            time: occ.allDay ? 'All day' : `${timeLabel(occ.start, hour12)} – ${timeLabel(occ.end, hour12)}`,
             title: occ.title || 'Untitled event',
             location: occ.event.location ?? '',
             color: occ.event.color ?? DEFAULT_EVENT_COLOR,
@@ -108,7 +110,7 @@ export default function PrintPreviewDialog(props: PrintPreviewProps) {
       }
     }
     return found.sort((a, b) => a.ms - b.ms).map((f) => f.row);
-  }, [events, isOn, uid, declined, weekends, start, end]);
+  }, [events, isOn, uid, declined, weekends, start, end, hour12]);
 
   const html = useMemo(
     () =>

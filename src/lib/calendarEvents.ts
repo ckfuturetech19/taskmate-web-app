@@ -81,13 +81,19 @@ export function guestEmailKeys(guests: Guest[]): string[] {
   return [...new Set(guests.map((g) => g.email.trim().toLowerCase()).filter((e) => e !== ''))];
 }
 
-/**
- * A guest's reply. Replies live in `rsvps` (written by the guest, keyed by lower-cased email), so
- * they survive the owner's edits. The guest's own `response` field is the fallback.
- */
-export function guestResponse(ev: Pick<CalendarEvent, 'guests' | 'rsvps'>, email: string): GuestResponse {
+/** Why a guest address cannot be used, or null. The address becomes a document id, so "/" is refused. */
+export function guestEmailProblem(email: string): string | null {
   const key = email.trim().toLowerCase();
-  return ev.rsvps[key] ?? ev.guests.find((g) => g.email.trim().toLowerCase() === key)?.response ?? 'waiting';
+  return /^[^\s@/]+@[^\s@/]+\.[^\s@/]+$/.test(key) ? null : 'Enter a valid email address.';
+}
+
+/** The first problem with a guest list (every address must be valid), or null. */
+export function guestListProblem(guests: Guest[]): string | null {
+  for (const g of guests) {
+    const problem = guestEmailProblem(g.email);
+    if (problem) return problem;
+  }
+  return null;
 }
 
 /**
@@ -114,8 +120,11 @@ export interface CalendarEvent extends EventInput {
   ownerUid?: string;
   /** The signed-in user's access. Missing means the user's own event. */
   access?: EventAccess;
-  /** Replies by guest email (lower-cased). Only guests write here. */
-  rsvps: Record<string, GuestResponse>;
+  /**
+   * Whether `guests` holds the real list. Lists and grid items do not load it (guests is [] and this
+   * is false). Only a loaded list may be written back, so a save from an unloaded copy never empties it.
+   */
+  guestsLoaded: boolean;
   /** For an invitation: the signed-in guest's own reply. */
   myResponse?: GuestResponse;
   /** For an invitation: who sent it. */
@@ -259,8 +268,6 @@ export function eventToDoc(input: EventInput): Record<string, unknown> {
     busy: input.busy,
     visibility: input.visibility,
     reminders: input.reminders,
-    guests: input.guests,
-    guestEmails: guestEmailKeys(input.guests),
     guestPermissions: input.guestPermissions,
   };
 }
@@ -273,7 +280,6 @@ const bool = (v: unknown, fallback = false) => (typeof v === 'boolean' ? v : fal
 export function eventFromDoc(id: string, d: Record<string, unknown>): CalendarEvent {
   const rec = (d.recurrence ?? null) as StoredRecurrence | null;
   const reminders = Array.isArray(d.reminders) ? (d.reminders as Reminder[]) : [];
-  const guests = Array.isArray(d.guests) ? (d.guests as Guest[]) : [];
   const gp = (d.guestPermissions ?? {}) as Partial<GuestPermissions>;
   return {
     id,
@@ -295,9 +301,10 @@ export function eventFromDoc(id: string, d: Record<string, unknown>): CalendarEv
     busy: d.busy === 'free' ? 'free' : 'busy',
     visibility: d.visibility === 'public' || d.visibility === 'private' ? d.visibility : 'default',
     reminders,
-    guests,
+    // The guest list lives in its own rows (see guestFromRow), so it is never read from the event.
+    guests: [],
+    guestsLoaded: false,
     guestPermissions: { modify: gp.modify === true, invite: gp.invite !== false, seeList: gp.seeList !== false },
-    rsvps: parseRsvps(d.rsvps),
     startMs: num(d.startMs),
     endMs: num(d.endMs),
     exceptions: parseExceptions(d.exceptions),
@@ -328,13 +335,44 @@ export function exceptionFromDoc(originalDate: string, d: Record<string, unknown
 
 const REPLIES: GuestResponse[] = ['yes', 'no', 'maybe', 'waiting'];
 
-function parseRsvps(raw: unknown): Record<string, GuestResponse> {
-  if (!raw || typeof raw !== 'object') return {};
-  const out: Record<string, GuestResponse> = {};
-  for (const [email, value] of Object.entries(raw as Record<string, unknown>)) {
-    if (typeof value === 'string' && (REPLIES as string[]).includes(value)) out[email] = value as GuestResponse;
+/** A guest row (users/{owner}/calendar_events/{id}/guests/{emailKey}) as the app reads it. */
+export function guestFromRow(key: string, d: Record<string, unknown>): Guest {
+  const response = (REPLIES as string[]).includes(d.response as string) ? (d.response as GuestResponse) : 'waiting';
+  return { id: str(d.id, key), name: str(d.name), email: str(d.email, key), optional: bool(d.optional), response };
+}
+
+/**
+ * The fields the owner writes for one guest row. A new row starts as waiting. An existing row is
+ * written without `response`, so a reply the guest already sent is kept.
+ */
+export function guestRowData(g: Guest, now: string, isNew: boolean): Record<string, unknown> {
+  const base = { email: g.email.trim(), name: g.name, optional: g.optional, updatedAt: now };
+  return isNew ? { ...base, id: g.id || g.email.trim().toLowerCase(), response: 'waiting', addedAt: now } : base;
+}
+
+/**
+ * What saving a guest list must change, given the list the editor loaded (`prior`) and the list it
+ * now holds (`next`). Only new guests, removed guests and changed name/address/optional flags are
+ * written. Replies are never part of it.
+ */
+export function planGuestChanges(
+  next: Guest[],
+  prior: Guest[],
+): { upserts: Array<{ key: string; guest: Guest; isNew: boolean }>; removals: string[] } {
+  const before = new Map(prior.map((g) => [g.email.trim().toLowerCase(), g] as const));
+  const after = new Map<string, Guest>();
+  for (const g of next) {
+    const key = g.email.trim().toLowerCase();
+    if (key && !after.has(key)) after.set(key, g);
   }
-  return out;
+  const upserts: Array<{ key: string; guest: Guest; isNew: boolean }> = [];
+  for (const [key, guest] of after) {
+    const old = before.get(key);
+    if (!old) upserts.push({ key, guest, isNew: true });
+    else if (old.name !== guest.name || old.optional !== guest.optional || old.email.trim() !== guest.email.trim()) upserts.push({ key, guest, isNew: false });
+  }
+  const removals = [...before.keys()].filter((key) => !after.has(key));
+  return { upserts, removals };
 }
 
 function parseExceptions(raw: unknown): Record<string, EventException> {

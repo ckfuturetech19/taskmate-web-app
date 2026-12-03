@@ -1,10 +1,12 @@
-import type { CalendarEvent } from './calendarEvents';
+import { calendarKey, type CalendarEvent } from './calendarEvents';
 
-/** Which events a search looks at: calendars that are shown, all of them, only the user's, or only others'. */
-export type SearchScope = 'active' | 'all' | 'mine' | 'others';
+/** Which events a search looks at: calendars that are shown, all of them, only the user's, only others', or one calendar. */
+export type SearchScope = 'active' | 'all' | 'mine' | 'others' | 'one';
 
 export interface SearchFilters {
   scope: SearchScope;
+  /** With "One calendar": the calendar key to search (owner uid and calendar id, as calendarKey makes it). */
+  calendar?: string;
   /** Words in the title or details. */
   what: string;
   /** A guest's name or email. */
@@ -36,6 +38,7 @@ export function matchesSearch(ev: CalendarEvent, f: SearchFilters, ctx: SearchCo
   if (f.scope === 'mine' && !mine) return false;
   if (f.scope === 'others' && mine) return false;
   if (f.scope === 'active' && !ctx.isOn(owner, ev.calendarId)) return false;
+  if (f.scope === 'one' && calendarKey(owner, ev.calendarId) !== (f.calendar ?? '')) return false;
 
   const title = norm(ev.title);
   const details = norm(ev.description);

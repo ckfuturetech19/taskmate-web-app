@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { itemColor, itemsOnDay, timeLabel, type CalendarItem } from '@/lib/calendarItems';
+import { useCalendarDisplay } from '@/lib/calendarPrefs';
 import { isSameDay } from '@/lib/calendarUtils';
 
 interface ScheduleViewProps {
@@ -13,6 +14,7 @@ interface ScheduleViewProps {
 
 /** Agenda list grouped by date. Loads more days as the list scrolls to its end. */
 export default function ScheduleView({ days, items, now, canLoadMore, onLoadMore, onOpenItem }: ScheduleViewProps) {
+  const { hour12 } = useCalendarDisplay();
   const sentinel = useRef<HTMLDivElement>(null);
 
   const groups = useMemo(
@@ -55,7 +57,7 @@ export default function ScheduleView({ days, items, now, canLoadMore, onLoadMore
               </div>
               <div className="min-w-0 flex-1">
                 {isToday && (
-                  <div data-testid="now-line" aria-label={`Now, ${timeLabel(now)}`} className="relative -mx-2 mb-2 border-t-2 border-red-500">
+                  <div data-testid="now-line" aria-label={`Now, ${timeLabel(now, hour12)}`} className="relative -mx-2 mb-2 border-t-2 border-red-500">
                     <span className="absolute -left-1 -top-[6px] h-2.5 w-2.5 rounded-full bg-red-500" />
                   </div>
                 )}
@@ -71,7 +73,7 @@ export default function ScheduleView({ days, items, now, canLoadMore, onLoadMore
                           className="flex w-full min-w-0 items-center gap-3 rounded-lg px-2 py-1.5 text-left hover:bg-[var(--bg-card-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--brand-purple)]"
                         >
                           <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: itemColor(it) }} />
-                          <span className="w-20 shrink-0 text-xs text-[var(--text-secondary)] sm:w-24">{it.allDay ? 'All day' : timeLabel(it.start)}</span>
+                          <span className="w-20 shrink-0 text-xs text-[var(--text-secondary)] sm:w-24">{it.allDay ? 'All day' : timeLabel(it.start, hour12)}</span>
                           <span className={`min-w-0 truncate text-sm text-[var(--text-primary)] ${(it.completed || it.declined) ? 'line-through opacity-60' : ''}`}>{it.title}</span>
                         </button>
                       </li>

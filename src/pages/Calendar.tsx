@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { RefreshCw } from 'lucide-react';
 import AppLayout from '@/components/app/AppLayout';
 import { Button } from '@/components/ui/button';
@@ -33,6 +33,10 @@ import {
   subscribeInvites,
   setInviteHidden,
   setRsvp,
+  subscribeGuests,
+  subscribeOwnReply,
+  fetchGuests,
+  addGuestAsInvitee,
   type InviteRef,
   updateCalendar,
   type CalendarRecord,
@@ -43,6 +47,7 @@ import { downloadAllCalendars, downloadCalendar } from '@/data/calendarTransfer'
 import { CreateCalendarDialog, ImportCalendarDialog, type ImportTarget } from '@/components/calendar/CalendarDialogs';
 import EventDialog, { type DialogState, type EventValues } from '@/components/calendar/EventDialog';
 import CalendarSidebar from '@/components/calendar/CalendarSidebar';
+import WorldClock from '@/components/calendar/WorldClock';
 import CalendarToolbar from '@/components/calendar/CalendarToolbar';
 import DayPopup, { type PopupAnchor } from '@/components/calendar/DayPopup';
 import EventContextMenu from '@/components/calendar/EventContextMenu';
@@ -65,11 +70,12 @@ import TimeGrid from '@/components/calendar/TimeGrid';
 import TimeZoneDialog from '@/components/calendar/TimeZoneDialog';
 import YearView from '@/components/calendar/YearView';
 import { useCalendarKeys } from '@/components/calendar/useCalendarKeys';
-import { plainText } from '@/lib/htmlText';
 import { buildItems, draftItem, type CalendarItem } from '@/lib/calendarItems';
-import { useCalendarPrefs } from '@/lib/calendarPrefs';
-import { draftFromEvent, draftSpan, draftToInput, isDirty, moveDraft, newDraft, type EventDraft } from '@/lib/calendarDraft';
-import { calendarKey, defaultTimeZone, exceptionMap, expandEvent, guestResponse, type CalendarEvent, type GuestResponse, type Occurrence } from '@/lib/calendarEvents';
+import { CalendarDisplayContext, displayFromPrefs, useCalendarPrefs } from '@/lib/calendarPrefs';
+import { defaultStart, draftFromEvent, draftSpan, draftToInput, isDirty, moveDraft, newDraft, type EventDraft } from '@/lib/calendarDraft';
+import { taskFieldsFromDraft, taskSeedFromDraft } from '@/lib/taskDraft';
+import { useTaskLists } from '@/hooks/useTaskLists';
+import { calendarKey, defaultTimeZone, exceptionMap, expandEvent, type CalendarEvent, type Guest, type GuestResponse, type Occurrence } from '@/lib/calendarEvents';
 import { useReminderAlerts } from '@/lib/calendarReminders';
 import type { Scope } from '@/lib/calendarSeries';
 import { SCHEDULE_PAGE_DAYS, formatRangeTitle, isSameDay, shiftAnchor, startOfDay, visibleRange } from '@/lib/calendarUtils';
@@ -108,14 +114,6 @@ function useNow(intervalMs: number): Date {
   return now;
 }
 
-/** Next whole hour on the anchor day, or the current hour when the anchor is today. */
-function defaultStart(anchor: Date): Date {
-  const now = new Date();
-  const base = isSameDay(anchor, now) ? now : new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate(), 9, 0);
-  base.setMinutes(0, 0, 0);
-  return isSameDay(anchor, now) ? new Date(base.getTime() + 3600_000) : base;
-}
-
 const anchorAt = (x: number, y: number): PopupAnchor => ({ top: y, bottom: y, left: x, right: x });
 const whenText = (d: Date) => d.toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const errorText = (err: unknown) => (err instanceof Error ? err.message : 'Something went wrong. Try again.');
@@ -123,8 +121,10 @@ const errorText = (err: unknown) => (err instanceof Error ? err.message : 'Somet
 const CalendarPage = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const uid = user?.uid ?? null;
   const { tasks, isLoading } = useTaskData(uid);
+  const taskLists = useTaskLists(uid);
   const [prefs, setPrefs] = useCalendarPrefs();
   /** Which screen fills the area: the calendar, or Search, Settings or Trash. */
   const [screen, setScreen] = useState<'calendar' | 'search' | 'settings' | 'trash'>('calendar');
@@ -142,7 +142,16 @@ const CalendarPage = () => {
 
   const [anchor, setAnchor] = useState(() => startOfDay(new Date()));
   const [scheduleDays, setScheduleDays] = useState(SCHEDULE_PAGE_DAYS);
-  const range = useMemo(() => visibleRange(view, anchor, prefs.customDays, scheduleDays), [view, anchor, prefs.customDays, scheduleDays]);
+  const display = useMemo(() => displayFromPrefs(prefs), [prefs]);
+  /** What a new event starts with, from the calendar settings. */
+  const eventDefaults = useMemo(
+    () => ({ durationMinutes: prefs.defaultDurationMinutes, reminderMinutes: prefs.defaultReminderMinutes, guestPermissions: prefs.defaultGuestPermissions }),
+    [prefs.defaultDurationMinutes, prefs.defaultReminderMinutes, prefs.defaultGuestPermissions],
+  );
+  const range = useMemo(
+    () => visibleRange(view, anchor, prefs.customDays, scheduleDays, prefs.weekStart),
+    [view, anchor, prefs.customDays, scheduleDays, prefs.weekStart],
+  );
   const rangeStartMs = range.start.getTime();
   const rangeEndMs = range.end.getTime();
 
@@ -150,6 +159,8 @@ const CalendarPage = () => {
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [invites, setInvites] = useState<InviteRef[]>([]);
   const [inviteEvents, setInviteEvents] = useState<Record<string, CalendarEvent | null>>({});
+  /** The signed-in guest's own reply to each invitation (null when their row is gone). */
+  const [ownReplies, setOwnReplies] = useState<Record<string, GuestResponse | null>>({});
   const [reminderEvents, setReminderEvents] = useState<CalendarEvent[]>([]);
   const [googleEvents, setGoogleEvents] = useState<GoogleMirrorEvent[]>([]);
   const [status, setStatus] = useState<GoogleSyncStatus | null>(null);
@@ -223,13 +234,22 @@ const CalendarPage = () => {
     return () => unsubs.forEach((u) => u());
   }, [invitedRefs]);
 
+  // Each invitation's reply is the guest's own row, followed live.
+  useEffect(() => {
+    if (!email) return;
+    const unsubs = invitedRefs.map((ref) =>
+      subscribeOwnReply(ref.ownerUid, ref.eventId, email, (reply) => setOwnReplies((prev) => ({ ...prev, [ref.key]: reply }))),
+    );
+    return () => unsubs.forEach((u) => u());
+  }, [invitedRefs, email]);
+
   const invitedEvents = useMemo(
     () =>
       invitedRefs.flatMap((ref) => {
         const ev = inviteEvents[ref.key];
-        return ev ? [{ ...ev, ownerEmail: ref.ownerEmail, myResponse: guestResponse(ev, email) }] : [];
+        return ev ? [{ ...ev, ownerEmail: ref.ownerEmail, myResponse: ownReplies[ref.key] ?? 'waiting' }] : [];
       }),
-    [invitedRefs, inviteEvents, email],
+    [invitedRefs, inviteEvents, ownReplies],
   );
 
   const allEvents = useMemo(() => [...events, ...invitedEvents], [events, invitedEvents]);
@@ -360,10 +380,29 @@ const CalendarPage = () => {
     [range.days, weekendsHidden, view],
   );
 
-  const title = formatRangeTitle(view, anchor, prefs.customDays);
+  const title = formatRangeTitle(view, anchor, prefs.customDays, prefs.weekStart);
   const connected = status?.connected === true;
 
   const detailItem = detailsKey ? items.find((it) => it.key === detailsKey.key && it.kind === 'event' && it.occurrence) ?? null : null;
+
+  // The open event's guest list, followed live while its details are open. A guest the owner did not let see the list gets none.
+  const detailEvent = detailItem?.occurrence?.event ?? null;
+  const detailOwner = detailEvent ? ownerOf(detailEvent) : '';
+  const detailId = detailEvent?.id ?? '';
+  const detailListable = !!detailEvent && (detailEvent.access !== 'guest' || detailEvent.guestPermissions.seeList);
+  const [listed, setListed] = useState<{ key: string; guests: Guest[] | null }>({ key: '', guests: null });
+  useEffect(() => {
+    if (!detailId || !detailListable) return;
+    const key = `${detailOwner}/${detailId}`;
+    return subscribeGuests(
+      detailOwner,
+      detailId,
+      (guests) => setListed({ key, guests }),
+      () => setListed({ key, guests: null }),
+    );
+  }, [detailOwner, detailId, detailListable]);
+  const detailShown: CalendarEvent | null =
+    detailEvent && listed.key === `${detailOwner}/${detailId}` && listed.guests ? { ...detailEvent, guests: listed.guests, guestsLoaded: true } : detailEvent;
   const menuItem = menu ? baseItems.find((it) => it.key === menu.key) ?? null : null;
   const selectedItem = selectedKey ? baseItems.find((it) => it.key === selectedKey) ?? null : null;
 
@@ -438,9 +477,9 @@ const CalendarPage = () => {
 
   // ---- Session: quick create, full editor, save, discard ---------------------------------
 
-  const openQuickCreate = (start: Date, end: Date | null, rect: PopupAnchor | null, opts: { allDay?: boolean; entry?: QuickCreateEntry; stage?: Stage } = {}) => {
+  const openQuickCreate = useCallback((start: Date, end: Date | null, rect: PopupAnchor | null, opts: { allDay?: boolean; entry?: QuickCreateEntry; stage?: Stage; kind?: 'event' | 'task' } = {}) => {
     const duration = end ? Math.max(15, Math.round((end.getTime() - start.getTime()) / 60_000)) : undefined;
-    const draft = newDraft(start, { allDay: opts.allDay, durationMinutes: duration, calendarId: defaultCalendarKey });
+    const draft = newDraft(start, { allDay: opts.allDay, durationMinutes: duration, calendarId: defaultCalendarKey, kind: opts.kind, defaults: eventDefaults });
     setDetailsKey(null);
     setMenu(null);
     setDayPopup(null);
@@ -456,18 +495,33 @@ const CalendarPage = () => {
       saving: false,
       error: null,
     });
-  };
+  }, [defaultCalendarKey, eventDefaults]);
 
-  const openEditor = (ev: CalendarEvent, occ: Occurrence) => {
+  const openEditor = async (ev: CalendarEvent, occ: Occurrence) => {
     if (!canChange(ev)) {
       toast('You can see this event but cannot change it.');
       return;
     }
-    const draft = { ...draftFromEvent(ev, occ), calendarId: keyOf(ev) };
+    // The editor works on the whole guest list, so it is loaded first. A list the viewer may not read stays unloaded and is not saved back.
+    const guests = ev.guestsLoaded ? ev.guests : await fetchGuests(ownerOf(ev), ev.id);
+    const loaded: CalendarEvent = guests ? { ...ev, guests, guestsLoaded: true } : ev;
+    const draft = { ...draftFromEvent(loaded, occ), calendarId: keyOf(ev) };
     setDetailsKey(null);
     setMenu(null);
-    setSession({ mode: 'edit', stage: 'full', entry: 'timed', draft, original: draft, event: ev, occurrence: occ, rect: null, saving: false, error: null });
+    setSession({ mode: 'edit', stage: 'full', entry: 'timed', draft, original: draft, event: loaded, occurrence: occ, rect: null, saving: false, error: null });
   };
+
+  /** The Create menu's Task item and the Tasks surface's Create: the task popup, beside the button that was used. */
+  const openTaskCreate = (rect: PopupAnchor | null) => openQuickCreate(defaultStart(anchor), null, rect, { kind: 'task' });
+
+  // The Tasks page hands its Create menu's Event and Appointment schedule items here, once each.
+  useEffect(() => {
+    const create = (location.state as { create?: 'event' | 'schedule' } | null)?.create;
+    if (!create) return;
+    navigate(location.pathname, { replace: true, state: null });
+    if (create === 'event') openQuickCreate(defaultStart(anchor), null, null);
+    else setBookingDialog({ schedule: null });
+  }, [location.state, location.pathname, navigate, openQuickCreate, anchor]);
 
   const patchDraft = (patch: Partial<EventDraft>) => setSession((s) => (s ? { ...s, draft: { ...s.draft, ...patch } } : s));
 
@@ -488,18 +542,12 @@ const CalendarPage = () => {
 
   const saveTaskDraft = async (draft: EventDraft) => {
     if (!uid) return;
-    const span = draftSpan(draft);
-    const minutes = Math.max(15, Math.round((span.end.getTime() - span.start.getTime()) / 60_000));
-    const payload = {
-      title: draft.title.trim() || 'Untitled',
-      description: plainText(draft.description),
-      dueDate: span.start.toISOString(),
-      durationMinutes: minutes,
-    };
+    // The same fields the Tasks page saves, so a task made here repeats and lands in its list like one made there.
+    const payload = taskFieldsFromDraft(draft);
     setSession((s) => (s ? { ...s, saving: true, error: null } : s));
     try {
       if (draft.taskId) await updateTask({ db, uid }, draft.taskId, payload);
-      else await createTask({ db, uid }, { ...payload, isCompleted: false, isRecurring: false, recurrenceType: 'none', priorityLevel: 'none' });
+      else await createTask({ db, uid }, payload);
       setSession(null);
       afterChange();
     } catch (err) {
@@ -536,7 +584,9 @@ const CalendarPage = () => {
         }
         scope = picked;
       }
-      const undo = await changeOccurrence(ownerOf(ev), ev, occ, input, scope);
+      // Only the editor writes the guest list, and only when it loaded the list it is changing.
+      const guestEdit = ev.guestsLoaded ? { next: input.guests, prior: ev.guests } : null;
+      const undo = await changeOccurrence(ownerOf(ev), ev, occ, input, scope, guestEdit);
       setSession(null);
       pushUndo('Event saved', undo);
     } catch (err) {
@@ -658,6 +708,27 @@ const CalendarPage = () => {
     }
   };
 
+  /** A guest with "Invite others" adds a person to an event they were invited to. True when the form can clear. */
+  const addInvitee = async (ev: CalendarEvent, address: string): Promise<boolean> => {
+    if (!ev.ownerUid) return false;
+    try {
+      const outcome = await addGuestAsInvitee(ev.ownerUid, ev.id, address, ev.ownerEmail ?? '');
+      toast(
+        outcome === 'already'
+          ? `${address} is already invited`
+          : outcome === 'added-no-account'
+            ? `${address} is on the guest list but has no TaskMate account yet, so the invitation cannot reach them in the app`
+            : outcome === 'added-pointer-pending'
+              ? `${address} is on the guest list. The invitation reaches them the next time the organiser saves the event`
+              : `Invitation sent to ${address}`,
+      );
+      return true;
+    } catch (err) {
+      toast.error(errorText(err));
+      return false;
+    }
+  };
+
   // ---- Tasks (existing TaskMate dialog) ------------------------------------------------
 
   const handleSave = async (values: EventValues, existing?: Task) => {
@@ -766,6 +837,7 @@ const CalendarPage = () => {
       onPickDate={(d) => goTo(d)}
       onGoToDate={() => setGoToOpen(true)}
       onCreate={() => openQuickCreate(defaultStart(anchor), null, null)}
+      onCreateTask={openTaskCreate}
       onPref={setPrefs}
       syncSlot={
         connected ? (
@@ -800,6 +872,8 @@ const CalendarPage = () => {
       <SearchScreen
         uid={uid}
         sharedList={sharedList}
+        invited={invitedEvents}
+        calendars={calendarOptions}
         isOn={isOnCalendar}
         onBack={() => setScreen('calendar')}
         onOpenDay={(d) => {
@@ -822,6 +896,7 @@ const CalendarPage = () => {
     );
 
   return (
+    <CalendarDisplayContext.Provider value={display}>
     <AppLayout title="Calendar" fullBleed>
       <div className="flex min-h-[calc(100vh-57px)] bg-[var(--bg-base)]">
         {screenView ? screenView : prefs.surface === 'tasks' ? (
@@ -832,7 +907,9 @@ const CalendarPage = () => {
             onToggleSidebar={() => setPrefs({ sidebarOpen: !prefs.sidebarOpen })}
             surface={prefs.surface}
             onSurface={(s) => setPrefs({ surface: s })}
-            onCreate={() => openQuickCreate(defaultStart(anchor), null, null)}
+            onCreate={openTaskCreate}
+            onCreateEvent={() => openQuickCreate(defaultStart(anchor), null, null)}
+            onCreateSchedule={() => setBookingDialog({ schedule: null })}
             onOpenTask={(t) => setDialog({ mode: 'task', task: t })}
           />
         ) : (
@@ -843,6 +920,7 @@ const CalendarPage = () => {
               anchor={anchor}
               onPick={goTo}
               onCreate={() => openQuickCreate(defaultStart(anchor), null, null)}
+              onCreateTask={openTaskCreate}
               calendars={calendars}
               isOn={isOn}
               colorOf={colorOf}
@@ -864,6 +942,7 @@ const CalendarPage = () => {
               onToggleGoogle={(v) => setPrefs({ googleVisible: v })}
               googleConnected={connected}
             />
+            {prefs.showWorldClock && <WorldClock primaryZone={prefs.primaryTimeZone} zones={prefs.worldClockZones} />}
           </aside>
         )}
 
@@ -957,7 +1036,7 @@ const CalendarPage = () => {
 
       <GoToDateDialog open={goToOpen} initial={anchor} onClose={() => setGoToOpen(false)} onGo={goTo} />
       <KeyboardShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
-      <AppearanceDialog open={appearanceOpen} onClose={() => setAppearanceOpen(false)} />
+      <AppearanceDialog open={appearanceOpen} onClose={() => setAppearanceOpen(false)} prefs={prefs} onPref={setPrefs} />
       {uid && (
         <PrintPreviewDialog
           open={printOpen}
@@ -995,7 +1074,7 @@ const CalendarPage = () => {
 
       {detailItem?.occurrence && (
         <EventDetails
-          ev={detailItem.occurrence.event}
+          ev={detailShown ?? detailItem.occurrence.event}
           occ={detailItem.occurrence}
           calendarName={
             detailItem.occurrence.event.access === 'guest'
@@ -1012,6 +1091,7 @@ const CalendarPage = () => {
           onDuplicate={() => void duplicate(detailItem.occurrence!.event)}
           onRespond={detailItem.occurrence.event.access === 'guest' ? (r) => void respond(detailItem.occurrence!.event, r) : undefined}
           onHideInvite={detailItem.occurrence.event.access === 'guest' ? () => void hideInvite(detailItem.occurrence!.event) : undefined}
+          onAddGuest={detailItem.occurrence.event.access === 'guest' ? (address) => addInvitee(detailItem.occurrence!.event, address) : undefined}
         />
       )}
 
@@ -1048,12 +1128,26 @@ const CalendarPage = () => {
           draft={session.draft}
           entry={session.entry}
           calendars={editorCalendars}
+          taskLists={taskLists}
           anchor={session.rect}
           saving={session.saving}
           error={session.error}
           onChange={patchDraft}
           onSave={() => void saveSession()}
-          onMore={() => setSession((s) => (s ? { ...s, stage: 'full' } : s))}
+          onMore={() => {
+            if (!session) return;
+            if (session.draft.kind === 'task') {
+              // A task's full editor is the Tasks page's, so the popup hands its values over there.
+              navigate('/tasks', { state: { newTask: { seed: taskSeedFromDraft(session.draft), dueDefault: taskFieldsFromDraft(session.draft).dueDate } } });
+              setSession(null);
+              return;
+            }
+            setSession((s) => (s ? { ...s, stage: 'full' } : s));
+          }}
+          onAppointment={() => {
+            setSession(null);
+            setBookingDialog({ schedule: null });
+          }}
           onClose={requestClose}
           onTimeZone={() => setTzOpen(true)}
         />
@@ -1115,6 +1209,7 @@ const CalendarPage = () => {
         </DialogContent>
       </Dialog>
     </AppLayout>
+    </CalendarDisplayContext.Provider>
   );
 };
 

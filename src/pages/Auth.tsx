@@ -7,6 +7,10 @@ import AuthShell from '@/components/auth/AuthShell';
 import { AuthAlert, Divider, Field, GoogleButton, PasswordField, PasswordStrength } from '@/components/auth/fields';
 import { btnPrimary } from '@/components/landing/primitives';
 import { getAuthErrorMessage } from '@/lib/authErrors';
+import BootSplash from '@/components/auth/BootSplash';
+import { getLastProvider, lastProviderLabel } from '@/lib/lastProvider';
+import { takeSignedOut } from '@/lib/sessionHint';
+import { routeForStep } from '@/lib/onboarding';
 
 /**
  * Sign in / create account / forgot password / "check your email".
@@ -30,7 +34,7 @@ const RESEND_SECONDS = 30;
 const linkBtn = 'font-semibold text-[#6d48b8] hover:underline dark:text-[#b79cff]';
 
 const Auth = () => {
-  const { user, loading, signInWithGoogle, signInWithEmail, signUpWithEmail, resetPassword } = useAuth();
+  const { user, loading, profileReady, signInWithGoogle, signInWithEmail, signUpWithEmail, resetPassword } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [params, setParams] = useSearchParams();
@@ -38,6 +42,9 @@ const Auth = () => {
   const mode: Mode = params.get('mode') === 'signup' ? 'signup' : params.get('mode') === 'forgot' ? 'forgot' : 'signin';
   const state = (location.state || null) as { from?: string; reason?: string } | null;
   const target = state?.from && state.from.startsWith('/') && !state.from.startsWith('/auth') ? state.from : '/dashboard';
+  // Accounts still in onboarding resume their step; everyone else goes where they were heading.
+  const afterSignIn = user?.onboardingDone === false ? routeForStep(user.onboardingStep) : target;
+  const lastProvider = getLastProvider();
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -48,6 +55,7 @@ const Auth = () => {
   const [googleBusy, setGoogleBusy] = useState(false);
   const [sentTo, setSentTo] = useState<string | null>(null); // set => "check your email" view
   const [cooldown, setCooldown] = useState(0);
+  const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine));
 
   const nameRef = useRef<HTMLInputElement>(null);
   const emailRef = useRef<HTMLInputElement>(null);
@@ -55,10 +63,26 @@ const Auth = () => {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const firstRender = useRef(true);
 
-  // Existing behaviour: a signed-in user never sees this page.
+  // A signed-in user never sees this page. Wait for the profile first, so the onboarding state is known.
   useEffect(() => {
-    if (user) navigate(target, { replace: true });
-  }, [user, navigate, target]);
+    if (user && profileReady) navigate(afterSignIn, { replace: true });
+  }, [user, profileReady, navigate, afterSignIn]);
+
+  // A deliberate sign-out is not an expired session, so it shows no "please sign in" notice.
+  useEffect(() => {
+    takeSignedOut();
+  }, []);
+
+  useEffect(() => {
+    const up = () => setOnline(true);
+    const down = () => setOnline(false);
+    window.addEventListener('online', up);
+    window.addEventListener('offline', down);
+    return () => {
+      window.removeEventListener('online', up);
+      window.removeEventListener('offline', down);
+    };
+  }, []);
 
   // Move focus to the new heading when the view changes (screen readers + keyboard users).
   useEffect(() => {
@@ -206,15 +230,17 @@ const Auth = () => {
   /* ───────── session check / redirecting ───────── */
   if (loading || user) {
     return (
-      <AuthShell>
+      <>
         <SEO title="Sign in | TaskMate AI" description="Sign in to TaskMate." noIndex />
-        <div role="status" aria-live="polite" className="flex items-center gap-3 text-[15px] text-slate-600 dark:text-slate-400">
-          <Loader2 className="h-5 w-5 animate-spin text-[#7a54b8] dark:text-[#b79cff]" aria-hidden="true" />
-          {user ? 'Signing you in...' : 'Checking your session...'}
-        </div>
-      </AuthShell>
+        <BootSplash label={user ? 'Signing you in' : 'Checking your session'} />
+      </>
     );
   }
+
+  // Shown above each form while the browser is offline. Firebase's own network error still appears if a request fails.
+  const offlineNotice = !online ? (
+    <AuthAlert tone="info">You are offline. Reconnect to the internet to sign in or create an account.</AuthAlert>
+  ) : null;
 
   return (
     <AuthShell>
@@ -252,6 +278,7 @@ const Auth = () => {
         <div>
           {heading('Reset your password', "Enter the email you signed up with and we'll send you a link to choose a new password.")}
           <form onSubmit={onForgot} noValidate className="space-y-5">
+            {offlineNotice}
             {alert && <AuthAlert tone={alert.tone} action={alert.action}>{alert.text}</AuthAlert>}
             <Field ref={emailRef} id="reset-email" label="Email address" type="email" inputMode="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} error={errors.email} placeholder="you@example.com" />
             <button type="submit" disabled={busy} className={`${btnPrimary} w-full`}>
@@ -270,6 +297,7 @@ const Auth = () => {
         <div>
           {heading('Create your account', 'Free on Android, Web and Windows. No credit card.')}
           <form onSubmit={onSignUp} noValidate className="space-y-5">
+            {offlineNotice}
             {alert && <AuthAlert tone={alert.tone} action={alert.action}>{alert.text}</AuthAlert>}
             <Field ref={nameRef} id="su-name" label="Your name" type="text" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} error={errors.name} placeholder="Your name" maxLength={60} />
             <Field ref={emailRef} id="su-email" label="Email address" type="email" inputMode="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} error={errors.email} placeholder="you@example.com" />
@@ -296,7 +324,13 @@ const Auth = () => {
         /* ───── sign in ───── */
         <div>
           {heading('Welcome back', "Sign in to see today's tasks and reminders.")}
+          {lastProvider && (
+            <p className="-mt-4 mb-6 text-[13px] text-slate-500 dark:text-slate-400" data-testid="last-provider">
+              You used {lastProviderLabel(lastProvider)} last time.
+            </p>
+          )}
           <form onSubmit={onSignIn} noValidate className="space-y-5">
+            {offlineNotice}
             {alert && <AuthAlert tone={alert.tone} action={alert.action}>{alert.text}</AuthAlert>}
             <Field ref={emailRef} id="si-email" label="Email address" type="email" inputMode="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} error={errors.email} placeholder="you@example.com" />
             <PasswordField

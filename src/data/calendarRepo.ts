@@ -2,6 +2,7 @@
  * TaskMate Calendar storage: the owner's calendars and events in Firestore.
  *   users/{uid}/calendars/{calendarId}              the calendar, its sharing list and public setting
  *   users/{uid}/calendar_events/{eventId}           events (exceptions live in its `exceptions` map)
+ *   users/{uid}/calendar_events/{eventId}/guests/{emailKey}   one row per guest; the reply lives on the row
  *   users/{uid}/calendar_busy/{eventId}             free/busy projection (times only), read by sharees
  *   users/{uid}/calendar_secrets/{calendarId}       owner-only iCal feed token
  *   users/{uid}/calendar_access/{ownerUid}_{id}     a pointer that puts a shared calendar in a sharee's list
@@ -12,7 +13,6 @@
  * Deletes are soft (rule 6); Trash purges items after 30 days.
  */
 import {
-  FieldPath,
   addDoc,
   collection,
   deleteDoc,
@@ -26,8 +26,11 @@ import {
   setDoc,
   updateDoc,
   where,
+  writeBatch,
   type DocumentData,
+  type DocumentReference,
   type Query,
+  type Transaction,
   type Unsubscribe,
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
@@ -38,10 +41,16 @@ import {
   eventToDoc,
   eventToInput,
   guestEmailKeys,
+  guestEmailProblem,
+  guestFromRow,
+  guestListProblem,
+  guestRowData,
+  planGuestChanges,
   validateEvent,
   type CalendarEvent,
   type EventException,
   type EventInput,
+  type Guest,
   type GuestResponse,
 } from '@/lib/calendarEvents';
 import { truncateSeries } from '@/lib/calendarSeries';
@@ -113,6 +122,8 @@ const eventsCol = (uid: string) => collection(db, 'users', uid, 'calendar_events
 const busyCol = (uid: string) => collection(db, 'users', uid, 'calendar_busy');
 const accessCol = (uid: string) => collection(db, 'users', uid, 'calendar_access');
 const invitesCol = (uid: string) => collection(db, 'users', uid, 'calendar_invites');
+const guestsCol = (uid: string, eventId: string) => collection(db, 'users', uid, 'calendar_events', eventId, 'guests');
+const guestDoc = (uid: string, eventId: string, key: string) => doc(guestsCol(uid, eventId), key);
 const inviteDocId = (ownerUid: string, eventId: string) => `${ownerUid}_${eventId}`;
 
 /** Firestore rejects `undefined`; JSON round-trip drops those keys and keeps everything else. */
@@ -406,15 +417,82 @@ export function subscribeInvitedEvent(ownerUid: string, eventId: string, onData:
   );
 }
 
-/** A guest's reply. Writes only the guest's own entry in `rsvps`; the rules refuse anything else. */
+/**
+ * Live guest list of an event. The rules refuse it to a guest when the owner hid the list; that
+ * arrives through onError, and the guest then sees only their own reply (subscribeOwnReply).
+ */
+export function subscribeGuests(ownerUid: string, eventId: string, onData: (guests: Guest[]) => void, onError: (e: Error) => void): Unsubscribe {
+  return onSnapshot(guestsCol(ownerUid, eventId), (snap) => onData(snap.docs.map((d) => guestFromRow(d.id, d.data()))), onError);
+}
+
+/** Live reply of the signed-in person, read from their own row. Null when they are not on the list. */
+export function subscribeOwnReply(ownerUid: string, eventId: string, email: string, onData: (reply: GuestResponse | null) => void): Unsubscribe {
+  return onSnapshot(
+    guestDoc(ownerUid, eventId, email.trim().toLowerCase()),
+    (snap) => onData(snap.exists() ? guestFromRow(snap.id, snap.data()).response : null),
+    () => onData(null),
+  );
+}
+
+/** The guest list read once, or null when the rules refuse the read. */
+export async function fetchGuests(ownerUid: string, eventId: string): Promise<Guest[] | null> {
+  try {
+    const snap = await getDocs(guestsCol(ownerUid, eventId));
+    return snap.docs.map((d) => guestFromRow(d.id, d.data()));
+  } catch {
+    return null;
+  }
+}
+
+/** Email keys (document ids) of an event's guest rows. Empty when the rows cannot be read. */
+async function rowKeys(uid: string, eventId: string): Promise<string[]> {
+  const guests = await fetchGuests(uid, eventId);
+  return guests ? guestEmailKeys(guests) : [];
+}
+
+/** A guest's reply. Writes only the guest's own row (`response`); the rules refuse anything else. */
 export async function setRsvp(ownerUid: string, eventId: string, email: string, response: GuestResponse): Promise<void> {
   const key = email.trim().toLowerCase();
-  await updateDoc(doc(eventsCol(ownerUid), eventId), new FieldPath('rsvps', key), response, 'updatedAt', nowIso());
+  await updateDoc(guestDoc(ownerUid, eventId, key), { response, updatedAt: nowIso() });
 }
 
 /** Hides an invitation from the guest's calendar. The event itself is untouched. */
 export async function setInviteHidden(uid: string, inviteDoc: string, hidden: boolean): Promise<void> {
   await updateDoc(doc(invitesCol(uid), inviteDoc), { hidden, updatedAt: nowIso() });
+}
+
+/** What adding a guest as an invitee did. */
+export type AddGuestOutcome = 'added' | 'added-no-account' | 'added-pointer-pending' | 'already';
+
+/**
+ * A guest with "Invite others" adds a person to the event. The guest's own transaction appends the
+ * person to the stored guest list and address list; the rules allow nothing else to change, and
+ * they check that the guest's invite permission is on. Then the guest creates the person's
+ * invitation pointer. If that fails, the owner's next save creates it (syncInvites).
+ */
+export async function addGuestAsInvitee(ownerUid: string, eventId: string, emailInput: string, ownerEmail: string): Promise<AddGuestOutcome> {
+  const email = emailInput.trim();
+  const key = email.toLowerCase();
+  const problem = guestEmailProblem(email);
+  if (problem) throw new Error(problem);
+  const eventSnap = await getDoc(doc(eventsCol(ownerUid), eventId));
+  if (!eventSnap.exists() || eventSnap.data().isDeleted === true) throw new Error('This event no longer exists.');
+  if (eventFromDoc(eventSnap.id, eventSnap.data()).guestPermissions.invite !== true) throw new Error('The organiser does not let guests invite others.');
+  const row = guestDoc(ownerUid, eventId, key);
+  // A guest may not be able to read the row when the list is hidden; then a missing row is assumed and the rules decide.
+  const listed = await getDoc(row).then((s) => s.exists(), () => false);
+  if (listed) return 'already';
+  const now = nowIso();
+  // The new guest's row. Its rule checks the caller's own row and the invite permission.
+  await setDoc(row, { id: `${Date.now()}-${key}`, email, name: key.split('@')[0], optional: false, response: 'waiting', addedAt: now, updatedAt: now });
+  try {
+    const guest = await lookupUserByEmail(key);
+    if (!guest) return 'added-no-account';
+    await setDoc(doc(invitesCol(guest), inviteDocId(ownerUid, eventId)), { ownerUid, ownerEmail, eventId, guestEmail: key, updatedAt: now }, { merge: true });
+    return 'added';
+  } catch {
+    return 'added-pointer-pending';
+  }
 }
 
 /** Live list of soft-deleted events for the Trash page. */
@@ -437,17 +515,58 @@ async function syncBusy(uid: string, id: string): Promise<void> {
   await setDoc(ref, clean(busyDocFromEvent(eventFromDoc(snap.id, snap.data()))));
 }
 
+/** One guest-row write: a set (merged or not) or, with `data` null, a delete. */
+interface GuestWrite {
+  ref: DocumentReference;
+  data: Record<string, unknown> | null;
+  merge: boolean;
+}
+
+/** The writes that bring an event's guest rows from `prior` (the list last loaded) to `next`. */
+function guestWrites(uid: string, eventId: string, next: Guest[], prior: Guest[], now: string): GuestWrite[] {
+  const plan = planGuestChanges(next, prior);
+  const writes: GuestWrite[] = plan.upserts.map(({ key, guest, isNew }) => ({
+    ref: guestDoc(uid, eventId, key),
+    data: clean(guestRowData(guest, now, isNew)),
+    merge: !isNew,
+  }));
+  for (const key of plan.removals) writes.push({ ref: guestDoc(uid, eventId, key), data: null, merge: false });
+  return writes;
+}
+
+/** Puts guest-row writes into a transaction (the event's own version check stays in the same commit). */
+function applyGuestWrites(tx: Transaction, writes: GuestWrite[]): void {
+  for (const w of writes) {
+    if (w.data === null) tx.delete(w.ref);
+    else tx.set(w.ref, w.data, { merge: w.merge });
+  }
+}
+
+/** Commits guest-row writes on their own (for a new event, once the event exists). */
+async function commitGuestWrites(writes: GuestWrite[]): Promise<void> {
+  if (writes.length === 0) return;
+  const batch = writeBatch(db);
+  for (const w of writes) {
+    if (w.data === null) batch.delete(w.ref);
+    else batch.set(w.ref, w.data, { merge: w.merge });
+  }
+  await batch.commit();
+}
+
 /**
  * Keeps the guests' invitation pointers in step with an event (after every write). A guest with a
  * TaskMate account gets `users/{guest}/calendar_invites/{owner}_{event}`; a guest removed from the
- * list, or everyone when the event is in Trash, loses theirs. `before` is the guest list the write
- * replaced. Access itself comes from the event's `guestEmails`, so a missed pointer cannot leak it.
+ * list, or everyone when the event is in Trash, loses theirs. `before` is the list of guest keys the
+ * write replaced. A caller who cannot read the list (a guest with it hidden) leaves the pointers alone.
+ * Access itself comes from the guest rows, so a missed pointer cannot leak the event.
  */
 async function syncInvites(ownerUid: string, id: string, before: string[]): Promise<void> {
   const snap = await getDoc(doc(eventsCol(ownerUid), id));
   if (!snap.exists()) return;
   const ev = eventFromDoc(snap.id, snap.data());
-  const wanted = ev.isDeleted ? [] : guestEmailKeys(ev.guests);
+  const listed = ev.isDeleted ? [] : await fetchGuests(ownerUid, id);
+  if (listed === null) return;
+  const wanted = guestEmailKeys(listed);
   for (const email of before.filter((e) => !wanted.includes(e))) {
     const guest = await lookupUserByEmail(email);
     if (guest) await deleteDoc(doc(invitesCol(guest), inviteDocId(ownerUid, id))).catch(() => undefined);
@@ -478,24 +597,36 @@ function afterWrite(uid: string, id: string, before: string[] = []): void {
 
 /** Creates an event in `uid`'s documents. `actorUid` is who made it (differs from the owner on a shared calendar). */
 export async function createEvent(uid: string, input: EventInput, actorUid?: string): Promise<string> {
-  const problem = validateEvent(input);
+  const problem = validateEvent(input) ?? guestListProblem(input.guests);
   if (problem) throw new Error(problem);
-  const ref = await addDoc(
-    eventsCol(uid),
+  const ref = doc(eventsCol(uid));
+  const now = nowIso();
+  // The event is written first: the guest rows' rules read it to check who may write them.
+  await setDoc(
+    ref,
     clean({
       ...eventToDoc(input),
-      rsvps: {},
       exceptions: {},
       version: 1,
       creatorId: actorUid ?? uid,
       isDeleted: false,
       deletedAt: null,
-      createdAt: nowIso(),
-      updatedAt: nowIso(),
+      createdAt: now,
+      updatedAt: now,
     }),
   );
+  await commitGuestWrites(guestWrites(uid, ref.id, input.guests, [], now));
   afterWrite(uid, ref.id, []);
   return ref.id;
+}
+
+/**
+ * The editor's view of the guest list before and after a save. `prior` is the list the editor loaded;
+ * only the difference is written, so replies and unchanged rows are never touched.
+ */
+export interface GuestEdit {
+  next: Guest[];
+  prior: Guest[];
 }
 
 /** Runs a change against the current stored event and bumps the version, refusing stale writes. */
@@ -504,9 +635,12 @@ async function mutateEvent(
   id: string,
   expectedVersion: number | null,
   change: (current: CalendarEvent) => Record<string, unknown>,
+  guests: GuestEdit | null = null,
 ): Promise<number> {
   const ref = doc(eventsCol(uid), id);
-  let before: string[] = [];
+  const now = nowIso();
+  // Who the invitations were for before this write (the pointers are fixed up after it).
+  const before = guests ? guestEmailKeys(guests.prior) : await rowKeys(uid, id);
   const version = await runTransaction(db, async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists()) throw new Error('This event no longer exists.');
@@ -514,20 +648,23 @@ async function mutateEvent(
     if (expectedVersion !== null && current.version !== expectedVersion) throw new StaleWriteError();
     const patch = change(current);
     const next = current.version + 1;
-    before = guestEmailKeys(current.guests);
     // `patch` may hold deleteField() sentinels, so it must not pass through clean().
-    tx.update(ref, { ...patch, version: next, updatedAt: nowIso() });
+    tx.update(ref, { ...patch, version: next, updatedAt: now });
+    if (guests) applyGuestWrites(tx, guestWrites(uid, id, guests.next, guests.prior, now));
     return next;
   });
   afterWrite(uid, id, before);
   return version;
 }
 
-/** Saves edits to an event. `input` is the full editable state; the transaction checks the version. */
-export async function saveEvent(uid: string, id: string, input: EventInput, expectedVersion: number): Promise<number> {
-  const problem = validateEvent(input);
+/**
+ * Saves edits to an event. `input` is the full editable state; the transaction checks the version.
+ * `guests` is given only by the editor, which loaded the list; other saves leave the rows alone.
+ */
+export async function saveEvent(uid: string, id: string, input: EventInput, expectedVersion: number, guests: GuestEdit | null = null): Promise<number> {
+  const problem = validateEvent(input) ?? (guests ? guestListProblem(guests.next) : null);
   if (problem) throw new Error(problem);
-  return mutateEvent(uid, id, expectedVersion, () => clean(eventToDoc(input)));
+  return mutateEvent(uid, id, expectedVersion, () => clean(eventToDoc(input)), guests);
 }
 
 /** Moves or resizes an event by merging a partial change into its current state. */
@@ -549,28 +686,30 @@ export async function setException(uid: string, id: string, originalDate: string
 
 /** Puts a stored event back exactly as `snapshot` had it (used by Undo). */
 export async function restoreEventSnapshot(uid: string, id: string, snapshot: CalendarEvent): Promise<void> {
-  let before: string[] = [];
+  const ref = doc(eventsCol(uid), id);
+  const now = nowIso();
+  // Only a snapshot that carried the guest list restores it. Grid snapshots do not, so Undo leaves the rows alone.
+  // Replies are the guests' own: the rows as they are now are the base, so the latest replies stay.
+  const rowsNow = await fetchGuests(uid, id);
+  const before = rowsNow ? guestEmailKeys(rowsNow) : [];
   await runTransaction(db, async (tx) => {
-    const ref = doc(eventsCol(uid), id);
     const snap = await tx.get(ref);
     if (!snap.exists()) throw new Error('This event no longer exists.');
     const current = eventFromDoc(snap.id, snap.data());
-    before = guestEmailKeys(current.guests);
     tx.set(
       ref,
       clean({
         ...eventToDoc(eventToInput(snapshot)),
-        // Replies are the guests' own, so an Undo keeps the latest ones.
-        rsvps: current.rsvps,
         exceptions: snapshot.exceptions,
         version: current.version + 1,
         creatorId: current.creatorId || snapshot.creatorId,
         isDeleted: snapshot.isDeleted,
         deletedAt: snapshot.deletedAt,
         createdAt: snapshot.createdAt || current.createdAt,
-        updatedAt: nowIso(),
+        updatedAt: now,
       }),
     );
+    if (snapshot.guestsLoaded && rowsNow) applyGuestWrites(tx, guestWrites(uid, id, snapshot.guests, rowsNow, now));
   });
   afterWrite(uid, id, before);
 }
@@ -588,6 +727,9 @@ export async function splitSeries(
 ): Promise<{ newId: string | null; before: CalendarEvent }> {
   const ref = doc(eventsCol(uid), id);
   const newRef = doc(eventsCol(uid));
+  const now = nowIso();
+  const beforeKeys = await rowKeys(uid, id);
+  let newGuests: Guest[] = [];
   const result = await runTransaction(db, async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists()) throw new Error('This event no longer exists.');
@@ -599,11 +741,12 @@ export async function splitSeries(
       if (key >= originalDate) dropped[`exceptions.${key}`] = deleteField();
     }
     if (cut.empty) {
-      tx.update(ref, { ...dropped, isDeleted: true, deletedAt: nowIso(), version: current.version + 1, updatedAt: nowIso() });
+      tx.update(ref, { ...dropped, isDeleted: true, deletedAt: now, version: current.version + 1, updatedAt: now });
     } else {
-      tx.update(ref, { ...dropped, recurrence: clean(cut.recurrence), version: current.version + 1, updatedAt: nowIso() });
+      tx.update(ref, { ...dropped, recurrence: clean(cut.recurrence), version: current.version + 1, updatedAt: now });
     }
     if (next) {
+      newGuests = next.guests;
       tx.set(
         newRef,
         clean({
@@ -613,14 +756,16 @@ export async function splitSeries(
           creatorId: uid,
           isDeleted: false,
           deletedAt: null,
-          createdAt: nowIso(),
-          updatedAt: nowIso(),
+          createdAt: now,
+          updatedAt: now,
         }),
       );
     }
     return { newId: next ? newRef.id : null, before: current };
   });
-  afterWrite(uid, id, guestEmailKeys(result.before.guests));
+  // The new series' guest rows follow its event document, which the rules read.
+  if (result.newId) await commitGuestWrites(guestWrites(uid, result.newId, newGuests, [], now));
+  afterWrite(uid, id, beforeKeys);
   if (result.newId) afterWrite(uid, result.newId, []);
   return result;
 }
@@ -636,7 +781,12 @@ export async function restoreEvent(uid: string, id: string): Promise<number> {
 
 /** Permanently removes one trashed event. Only for events already in Trash. */
 export async function purgeEvent(uid: string, id: string): Promise<void> {
-  await deleteDoc(doc(eventsCol(uid), id));
+  // Deleting a document does not delete its subcollections, so the guest rows go in the same batch.
+  const rows = await getDocs(guestsCol(uid, id)).catch(() => null);
+  const batch = writeBatch(db);
+  rows?.docs.forEach((d) => batch.delete(d.ref));
+  batch.delete(doc(eventsCol(uid), id));
+  await batch.commit();
   await deleteDoc(doc(busyCol(uid), id)).catch(() => undefined);
 }
 
@@ -649,7 +799,14 @@ export function isPastTrashWindow(deletedAt: string | null, now = Date.now()): b
 /** Every stored event of one calendar in the owner's documents (including trashed ones are skipped). */
 export async function fetchCalendarEvents(ownerUid: string, calendarId: string): Promise<CalendarEvent[]> {
   const snap = await getDocs(query(eventsCol(ownerUid), where('calendarId', '==', calendarId)));
-  return snap.docs.map((d) => eventFromDoc(d.id, d.data())).filter((ev) => !ev.isDeleted);
+  const events = snap.docs.map((d) => eventFromDoc(d.id, d.data())).filter((ev) => !ev.isDeleted);
+  // Exports write the guests too, so each event's list is loaded (a list that cannot be read stays unloaded).
+  return Promise.all(
+    events.map(async (ev) => {
+      const guests = await fetchGuests(ownerUid, ev.id);
+      return guests ? { ...ev, guests, guestsLoaded: true } : ev;
+    }),
+  );
 }
 
 export async function createCalendar(

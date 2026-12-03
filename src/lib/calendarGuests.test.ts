@@ -1,8 +1,18 @@
-import { describe, it, expect } from 'vitest';
-import { eventFromDoc, eventToDoc, guestEmailKeys, guestResponse, type EventInput, type Guest } from './calendarEvents';
-import { dueReminderAlerts, REMINDER_LOOKBACK_MS } from './calendarReminders';
+import { describe, expect, it } from 'vitest';
+import {
+  eventFromDoc,
+  eventToDoc,
+  guestEmailKeys,
+  guestEmailProblem,
+  guestFromRow,
+  guestListProblem,
+  guestRowData,
+  planGuestChanges,
+  type EventInput,
+  type Guest,
+} from './calendarEvents';
 
-const guest = (email: string, response: Guest['response'] = 'waiting'): Guest => ({ id: email, name: email, email, optional: false, response });
+const guest = (email: string, extra: Partial<Guest> = {}): Guest => ({ id: email, name: email.split('@')[0], email, optional: false, response: 'waiting', ...extra });
 
 const base: EventInput = {
   calendarId: 'primary',
@@ -11,88 +21,108 @@ const base: EventInput = {
   location: '',
   videoLink: '',
   allDay: false,
-  timeZone: 'Asia/Kolkata',
-  endTimeZone: 'Asia/Kolkata',
-  startDate: '2026-12-04',
-  endDate: '2026-12-04',
-  startMinutes: 10 * 60,
-  endMinutes: 11 * 60,
+  timeZone: 'UTC',
+  endTimeZone: 'UTC',
+  startDate: '2027-01-05',
+  endDate: '2027-01-05',
+  startMinutes: 540,
+  endMinutes: 600,
   recurrence: null,
   color: null,
   busy: 'busy',
   visibility: 'default',
-  reminders: [{ method: 'notification', minutes: 30 }],
+  reminders: [],
   guests: [guest('Ana@Example.com'), guest('bo@example.com')],
   guestPermissions: { modify: false, invite: true, seeList: true },
 };
 
+describe('the event document holds no guest list', () => {
+  it('writes no guest fields, so a guest who can read the event cannot read who else is invited', () => {
+    const doc = eventToDoc(base);
+    expect(doc).not.toHaveProperty('guests');
+    expect(doc).not.toHaveProperty('guestEmails');
+    expect(doc).not.toHaveProperty('rsvps');
+    expect(doc.guestPermissions).toEqual(base.guestPermissions);
+  });
+
+  it('ignores legacy guest fields on read, and reports the list as not loaded', () => {
+    const ev = eventFromDoc('e1', {
+      ...eventToDoc(base),
+      guests: [{ email: 'x@example.com' }],
+      guestEmails: ['x@example.com'],
+      rsvps: { 'x@example.com': 'yes' },
+      version: 1,
+    });
+    expect(ev.guests).toEqual([]);
+    expect(ev.guestsLoaded).toBe(false);
+    expect(ev).not.toHaveProperty('rsvps');
+  });
+});
+
 describe('guest addresses', () => {
-  it('stores lower-cased, de-duplicated addresses for the rules to match', () => {
-    const doc = eventToDoc({ ...base, guests: [guest('Ana@Example.com'), guest(' ana@example.com '), guest('bo@example.com')] });
-    expect(doc.guestEmails).toEqual(['ana@example.com', 'bo@example.com']);
-    expect(guestEmailKeys(base.guests)).toEqual(['ana@example.com', 'bo@example.com']);
+  it('keys are lower-cased and de-duplicated', () => {
+    expect(guestEmailKeys([guest('Ana@Example.com'), guest(' ana@example.com '), guest('bo@example.com')])).toEqual(['ana@example.com', 'bo@example.com']);
+  });
+
+  it('accepts ordinary addresses and refuses the rest, including a slash (it would break the document path)', () => {
+    expect(guestEmailProblem('ana@example.com')).toBeNull();
+    expect(guestEmailProblem(' Ana@Example.com ')).toBeNull();
+    expect(guestEmailProblem('ana.example.com')).not.toBeNull();
+    expect(guestEmailProblem('a/b@example.com')).not.toBeNull();
+    expect(guestEmailProblem('')).not.toBeNull();
+  });
+
+  it('a list is valid only when every address is', () => {
+    expect(guestListProblem([guest('ana@example.com')])).toBeNull();
+    expect(guestListProblem([guest('ana@example.com'), guest('nope')])).not.toBeNull();
   });
 });
 
-describe('guest replies', () => {
-  const stored = (rsvps: unknown) => eventFromDoc('e1', { ...eventToDoc(base), rsvps, version: 1 });
-
-  it('prefers the reply the guest wrote over the stored response', () => {
-    const ev = stored({ 'ana@example.com': 'yes' });
-    expect(guestResponse(ev, 'ANA@example.com')).toBe('yes');
-    expect(guestResponse(ev, 'bo@example.com')).toBe('waiting');
+describe('guest rows', () => {
+  it('reads a row with its reply, and treats an unknown reply as waiting', () => {
+    expect(guestFromRow('ana@example.com', { id: 'k1', email: 'Ana@Example.com', name: 'Ana', optional: true, response: 'yes' })).toEqual({
+      id: 'k1',
+      email: 'Ana@Example.com',
+      name: 'Ana',
+      optional: true,
+      response: 'yes',
+    });
+    expect(guestFromRow('bo@example.com', { response: 'definitely' }).response).toBe('waiting');
   });
 
-  it('ignores unknown reply values instead of trusting them', () => {
-    const ev = stored({ 'bo@example.com': 'definitely' });
-    expect(ev.rsvps).toEqual({});
-    expect(guestResponse(ev, 'bo@example.com')).toBe('waiting');
-  });
-
-  it('keeps replies across an owner edit, because they live in their own map', () => {
-    const ev = stored({ 'bo@example.com': 'no' });
-    const edited = eventToDoc({ ...base, title: 'Renamed' });
-    expect(edited).not.toHaveProperty('rsvps');
-    expect(guestResponse(ev, 'bo@example.com')).toBe('no');
+  it('a new row starts as waiting; an update never carries a reply', () => {
+    const created = guestRowData(guest('bo@example.com'), '2027-01-01T00:00:00.000Z', true);
+    expect(created.response).toBe('waiting');
+    expect(created.addedAt).toBe('2027-01-01T00:00:00.000Z');
+    const updated = guestRowData(guest('bo@example.com', { name: 'Bo' }), '2027-01-02T00:00:00.000Z', false);
+    expect(updated).not.toHaveProperty('response');
+    expect(updated).not.toHaveProperty('addedAt');
+    expect(updated.name).toBe('Bo');
   });
 });
 
-describe('reminder alerts', () => {
-  const occ = (startMs: number, reminders = base.reminders, access?: 'owner' | 'guest') =>
-    ({
-      key: `e1:${startMs}`,
-      event: { ...eventFromDoc('e1', eventToDoc({ ...base, reminders })), id: 'e1', access },
-      originalDate: '2026-12-04',
-      start: new Date(startMs),
-      end: new Date(startMs + 3_600_000),
-      allDay: false,
-      startDate: '2026-12-04',
-      endDate: '2026-12-04',
-      title: 'Review',
-      moved: false,
-      recurring: false,
-    }) as never;
+describe('planning a guest-list save', () => {
+  const prior = [guest('ana@example.com'), guest('bo@example.com')];
 
-  const start = Date.UTC(2026, 11, 4, 4, 30);
-
-  it('fires once when a notification reminder comes due', () => {
-    const items = [occ(start)];
-    const first = dueReminderAlerts(items, start - 30 * 60_000 + 1000, new Set());
-    expect(first.alerts).toHaveLength(1);
-    const again = dueReminderAlerts(items, start - 20 * 60_000, first.fired);
-    expect(again.alerts).toHaveLength(0);
+  it('writes nothing when the list is unchanged', () => {
+    expect(planGuestChanges(prior, prior)).toEqual({ upserts: [], removals: [] });
   });
 
-  it('records but does not show a reminder that came due long ago', () => {
-    const late = dueReminderAlerts([occ(start)], start - 30 * 60_000 + REMINDER_LOOKBACK_MS + 60_000, new Set());
-    expect(late.alerts).toHaveLength(0);
-    expect(late.fired.size).toBe(1);
+  it('adds new guests and removes dropped ones', () => {
+    const plan = planGuestChanges([guest('ana@example.com'), guest('cy@example.com')], prior);
+    expect(plan.upserts.map((u) => [u.key, u.isNew])).toEqual([['cy@example.com', true]]);
+    expect(plan.removals).toEqual(['bo@example.com']);
   });
 
-  it('skips email reminders and invitations, which are not alerts on this device', () => {
-    const emailOnly = occ(start, [{ method: 'email', minutes: 30 }]);
-    expect(dueReminderAlerts([emailOnly], start - 1000, new Set()).alerts).toHaveLength(0);
-    const invited = occ(start, base.reminders, 'guest');
-    expect(dueReminderAlerts([invited], start - 1000, new Set()).alerts).toHaveLength(0);
+  it('updates a changed name or optional flag as an existing row', () => {
+    const plan = planGuestChanges([guest('ana@example.com', { name: 'Ana R', optional: true })], prior);
+    expect(plan.upserts.map((u) => [u.key, u.isNew])).toEqual([['ana@example.com', false]]);
+    expect(plan.removals).toEqual(['bo@example.com']);
+  });
+
+  it('matches guests by lower-cased address and writes each address once', () => {
+    expect(planGuestChanges([guest('ANA@example.com')], [guest('ana@example.com')]).removals).toEqual([]);
+    const twice = planGuestChanges([guest('cy@example.com'), guest('CY@example.com')], []);
+    expect(twice.upserts).toHaveLength(1);
   });
 });

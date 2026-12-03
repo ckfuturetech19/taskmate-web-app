@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { ChevronDown, ChevronRight, Plus, Star } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { DEFAULT_LIST_ID, DEFAULT_LIST_NAME, type TaskView } from '@/lib/tasksView';
 import type { TaskList } from '@/types/task';
+import CreateMenu from './CreateMenu';
+import type { PopupAnchor } from './DayPopup';
 
 interface TasksSidebarProps {
   view: TaskView;
@@ -16,7 +17,10 @@ interface TasksSidebarProps {
   /** Whether a list appears as a card in All tasks. Missing means shown. */
   shown: Record<string, boolean>;
   onShown: (listId: string, shown: boolean) => void;
-  onCreate: () => void;
+  /** The Create menu's Task item: the task popup beside the button. */
+  onCreate: (anchor: PopupAnchor | null) => void;
+  onCreateEvent: () => void;
+  onCreateSchedule: () => void;
   onNewList: () => void;
 }
 
@@ -26,7 +30,7 @@ function same(a: TaskView, b: TaskView): boolean {
 }
 
 /** Left panel of Tasks mode: Create, All tasks, Starred, the lists with checkboxes, and Create new list. */
-export default function TasksSidebar({ view, onView, lists, openCounts, allOpen, starredOpen, shown, onShown, onCreate, onNewList }: TasksSidebarProps) {
+export default function TasksSidebar({ view, onView, lists, openCounts, allOpen, starredOpen, shown, onShown, onCreate, onCreateEvent, onCreateSchedule, onNewList }: TasksSidebarProps) {
   const [listsOpen, setListsOpen] = useState(true);
   const allLists = [{ id: DEFAULT_LIST_ID, name: DEFAULT_LIST_NAME }, ...lists.map((l) => ({ id: l.id, name: l.name }))];
 
@@ -37,9 +41,7 @@ export default function TasksSidebar({ view, onView, lists, openCounts, allOpen,
 
   return (
     <div className="flex flex-col gap-3 p-3">
-      <Button onClick={onCreate} aria-label="Create" className="w-full justify-start rounded-full bg-[#ff3cac] px-5 text-white shadow-md hover:bg-[#ff3cac]/90">
-        <Plus className="mr-2 h-5 w-5" /> Create
-      </Button>
+      <CreateMenu variant="block" onEvent={onCreateEvent} onTask={onCreate} onSchedule={onCreateSchedule} />
 
       <nav aria-label="Task views" className="space-y-1">
         <button type="button" aria-current={same(view, { kind: 'all' }) ? 'page' : undefined} onClick={() => onView({ kind: 'all' })} className={navClass(same(view, { kind: 'all' }))}>

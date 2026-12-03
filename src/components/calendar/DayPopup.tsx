@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { itemColor, itemsOnDay, timeLabel, type CalendarItem } from '@/lib/calendarItems';
+import { useCalendarDisplay } from '@/lib/calendarPrefs';
 import { isSameDay } from '@/lib/calendarUtils';
 
 export interface PopupAnchor {
@@ -24,6 +25,7 @@ const WIDTH = 300;
 
 /** Small day popup: lists the day's events. Used by "+N more" in Month view and by Year view. */
 export default function DayPopup({ day, items, anchor, today = new Date(), onOpenItem, onClose, onOpenDay }: DayPopupProps) {
+  const { hour12 } = useCalendarDisplay();
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ top: number; left: number }>({ top: 80, left: 80 });
   const dayItems = itemsOnDay(items, day);
@@ -108,7 +110,7 @@ export default function DayPopup({ day, items, anchor, today = new Date(), onOpe
                 className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-[var(--bg-card-hover)]"
               >
                 <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: itemColor(it) }} />
-                <span className="w-20 shrink-0 text-xs text-[var(--text-secondary)]">{it.allDay ? 'All day' : timeLabel(it.start)}</span>
+                <span className="w-20 shrink-0 text-xs text-[var(--text-secondary)]">{it.allDay ? 'All day' : timeLabel(it.start, hour12)}</span>
                 <span className={`min-w-0 truncate text-[var(--text-primary)] ${(it.completed || it.declined) ? 'line-through opacity-60' : ''}`}>{it.title}</span>
               </button>
             </li>

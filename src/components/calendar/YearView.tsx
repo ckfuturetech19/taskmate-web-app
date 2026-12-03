@@ -1,6 +1,7 @@
 import { useMemo, type MouseEvent as ReactMouseEvent } from 'react';
 import { itemColor, type CalendarItem } from '@/lib/calendarItems';
 import { addDays, isSameDay, startOfDay, startOfMonth, startOfWeek, weekdayHeaders } from '@/lib/calendarUtils';
+import { useCalendarDisplay } from '@/lib/calendarPrefs';
 import type { PopupAnchor } from './DayPopup';
 
 interface YearViewProps {
@@ -19,8 +20,9 @@ interface DayMark {
 
 /** Twelve mini months. Days with events carry a dot; clicking a day opens a small popup. */
 export default function YearView({ year, items, now, selected, onDayClick, onMonthClick }: YearViewProps) {
+  const { weekStart } = useCalendarDisplay();
   const months = useMemo(() => Array.from({ length: 12 }, (_, m) => new Date(year, m, 1)), [year]);
-  const headers = useMemo(() => weekdayHeaders(), []);
+  const headers = useMemo(() => weekdayHeaders(weekStart), [weekStart]);
 
   // Count events per local day once, so the twelve months render without re-scanning every item per cell.
   const marks = useMemo(() => {
@@ -48,7 +50,7 @@ export default function YearView({ year, items, now, selected, onDayClick, onMon
   return (
     <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-4">
       {months.map((month) => {
-        const first = startOfWeek(startOfMonth(month));
+        const first = startOfWeek(startOfMonth(month), weekStart);
         const cells = Array.from({ length: 42 }, (_, i) => addDays(first, i));
         const monthName = month.toLocaleString(undefined, { month: 'long', year: 'numeric' });
         return (

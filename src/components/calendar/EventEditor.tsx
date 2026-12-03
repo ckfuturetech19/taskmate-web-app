@@ -5,12 +5,14 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 import { lengthLabel, minutesLabel, moveDraft, draftSpan, type EventDraft } from '@/lib/calendarDraft';
-import { repeatOptions, repeatSummary } from '@/lib/calendarRecurrence';
+import { defaultCustomRule, repeatOptions, repeatSummary } from '@/lib/calendarRecurrence';
 import { addDays, isSameDay, startOfWeek, toDateInput } from '@/lib/calendarUtils';
+import { useCalendarDisplay } from '@/lib/calendarPrefs';
 import type { Guest, GuestPermissions, Reminder } from '@/lib/calendarEvents';
 import { recentGuestEmails, rememberGuestEmail } from '@/lib/calendarContacts';
 import { EVENT_COLORS } from './colors';
 import RichDescription from './RichDescription';
+import RepeatCustom from './RepeatCustom';
 import type { CalendarOption } from './QuickCreate';
 
 export interface BusyBlock {
@@ -47,11 +49,14 @@ export default function EventEditor(props: EventEditorProps) {
   const { draft, calendars, busyBlocks, saving, error, isNew, onChange, onSave, onClose, onDelete, onDuplicate, onTimeZone } = props;
   const [tab, setTab] = useState<Tab>('details');
   const [guestEmail, setGuestEmail] = useState('');
+  // "Custom…" keeps its own editor open, even while the rule still matches a preset such as Weekly.
+  const [customRepeat, setCustomRepeat] = useState(false);
   const isTask = draft?.kind === 'task';
 
   if (!draft) return null;
 
   const repeat = repeatOptions(draft.startDate, draft.recurrence);
+  const customShown = customRepeat || repeat.value === 'custom';
   const addGuest = () => {
     const email = guestEmail.trim();
     if (!/.+@.+\..+/.test(email)) return;
@@ -178,7 +183,13 @@ export default function EventEditor(props: EventEditorProps) {
               </button>
               <label className="flex items-center gap-2">
                 <span className="sr-only">Repeat</span>
-                <select aria-label="Repeat" value={repeat.value} onChange={(e) => {
+                <select aria-label="Repeat" value={customShown ? 'custom' : repeat.value} onChange={(e) => {
+                  if (e.target.value === 'custom') {
+                    setCustomRepeat(true);
+                    onChange({ recurrence: draft.recurrence ?? defaultCustomRule(draft.startDate) });
+                    return;
+                  }
+                  setCustomRepeat(false);
                   const opt = repeat.options.find((o) => o.value === e.target.value);
                   if (opt) onChange({ recurrence: opt.recurrence });
                 }} className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-card)] px-2 py-1.5 text-sm">
@@ -189,6 +200,11 @@ export default function EventEditor(props: EventEditorProps) {
               </label>
             </div>
             {draft.recurrence && <p className="mt-1 text-xs text-[var(--text-secondary)]">{repeatSummary(draft.startDate, draft.recurrence)}</p>}
+            {customShown && draft.recurrence && (
+              <div className="mt-2">
+                <RepeatCustom startDate={draft.startDate} rule={draft.recurrence} onChange={(rule) => onChange({ recurrence: rule })} />
+              </div>
+            )}
 
             <div role="tablist" aria-label="Editor sections" className="mt-5 flex gap-1 border-b border-[var(--border-default)]">
               {(['details', 'find'] as const).map((t) => (
@@ -362,9 +378,10 @@ function reminderAmount(minutes: number): { amount: number; unit: number } {
 
 /** Day or week of availability with the proposed slot. Clicking an hour moves the event there. */
 function FindATime({ draft, busyBlocks, onPick }: { draft: EventDraft; busyBlocks: BusyBlock[]; onPick: (start: Date) => void }) {
+  const { weekStart } = useCalendarDisplay();
   const [mode, setMode] = useState<'day' | 'week'>('day');
   const [anchor, setAnchor] = useState(() => new Date(`${draft.startDate}T00:00:00`));
-  const days = useMemo(() => (mode === 'day' ? [anchor] : Array.from({ length: 7 }, (_, i) => addDays(startOfWeek(anchor), i))), [mode, anchor]);
+  const days = useMemo(() => (mode === 'day' ? [anchor] : Array.from({ length: 7 }, (_, i) => addDays(startOfWeek(anchor, weekStart), i))), [mode, anchor, weekStart]);
   const span = draftSpan(draft);
   const today = new Date();
   return (

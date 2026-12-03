@@ -1,0 +1,82 @@
+{
+  "version": 2,
+  "skills": {
+    "animate": {
+      "source": "dawitlabs/ui-skills",
+      "commit": "6973cc6df7772780d31a4891fb60859f53f3e0b2",
+      "sourceType": "github",
+      "skillPath": "skills/animate/SKILL.md",
+      "computedHash": "5ba8d34f5e59a561d99a64d056c52d33f377dd81fbdb7ea18f145734aad1b435"
+    },
+    "design-grill": {
+      "source": "dawitlabs/ui-skills",
+      "commit": "6973cc6df7772780d31a4891fb60859f53f3e0b2",
+      "sourceType": "github",
+      "skillPath": "skills/design-grill/SKILL.md",
+      "computedHash": "caeed62a3699138ce4d58c23b9efcfb4cad5e2a90fd2d33d05afa2955c4fd92f"
+    },
+    "design-taste-frontend": {
+      "source": "Leonxlnx/taste-skill",
+      "commit": "952435f63acece7d2fcb4b4d3c1786c1c43603e0",
+      "sourceType": "github",
+      "skillPath": "skills/taste-skill/SKILL.md",
+      "computedHash": "b10eab0a9684cd09cf34c31ef04a3bf530a5f4404422f9c520d42372d670c7fc"
+    },
+    "emil-design-eng": {
+      "source": "emilkowalski/skills",
+      "commit": "cdc447ac47ade70daa931b5134a56f9ba0b26e95",
+      "sourceType": "github",
+      "skillPath": "skills/emil-design-eng/SKILL.md",
+      "computedHash": "e1b377ccde1d32743d1d3f7d8626629deb8055c9114d180c184697928cc66cc6"
+    },
+    "frontend-design": {
+      "source": "anthropics/skills",
+      "commit": "e4bb5d960d87126ff3b3a8af1a104b7db67560ba",
+      "sourceType": "github",
+      "skillPath": "skills/frontend-design/SKILL.md",
+      "computedHash": "83485963700bcf11d5bf78118facb301676b69d918fee2e45a95e7f1a2840f6c"
+    },
+    "impeccable": {
+      "source": "pbakaus/impeccable",
+      "commit": "f203ac0b2912b3ae147bc1a6a2c82ddb940d2e3e",
+      "sourceType": "github",
+      "skillPath": ".agents/skills/impeccable/SKILL.md",
+      "computedHash": "234be67eac266e5641ca94c04a1e13a8bc8d811ae6913db63a899cac5fc7fd41"
+    },
+    "landing": {
+      "source": "dawitlabs/ui-skills",
+      "commit": "6973cc6df7772780d31a4891fb60859f53f3e0b2",
+      "sourceType": "github",
+      "skillPath": "skills/landing/SKILL.md",
+      "computedHash": "f658b682f68a1ac851a38dfea8564b23037928aa3b42e8d2d70c161da85b2b6f"
+    },
+    "tokens": {
+      "source": "dawitlabs/ui-skills",
+      "commit": "6973cc6df7772780d31a4891fb60859f53f3e0b2",
+      "sourceType": "github",
+      "skillPath": "skills/tokens/SKILL.md",
+      "computedHash": "7ae07c3db7354daea1d7636da1ab0e214747e727b22fed9de8d661997331e058"
+    },
+    "ui-ux-pro-max": {
+      "source": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "commit": "b9f48bb1bfda323a5fc64a9f0fdcb9870183be88",
+      "sourceType": "github",
+      "skillPath": ".claude/skills/ui-ux-pro-max/SKILL.md",
+      "computedHash": "c41b23c3e265d2331b40a33813f5fd163f4a93063d934f9adbc863874a6c141d"
+    },
+    "uicolor": {
+      "source": "dawitlabs/ui-skills",
+      "commit": "6973cc6df7772780d31a4891fb60859f53f3e0b2",
+      "sourceType": "github",
+      "skillPath": "skills/uicolor/SKILL.md",
+      "computedHash": "8faf60a50828ad95a7a9bf6aa616c7221bf81b87b3f644f9760ea2a26b7dbba9"
+    },
+    "uiux": {
+      "source": "dawitlabs/ui-skills",
+      "commit": "6973cc6df7772780d31a4891fb60859f53f3e0b2",
+      "sourceType": "github",
+      "skillPath": "skills/uiux/SKILL.md",
+      "computedHash": "96ea1d57d836e229257f9dcd573d7b8b2f0325368ca2f793e115a89c4a2494c8"
+    }
+  }
+}

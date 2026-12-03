@@ -2,9 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Search as SearchIcon, SlidersHorizontal } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { subscribeEvents, type SharedRead } from '@/data/calendarRepo';
-import type { CalendarEvent } from '@/lib/calendarEvents';
+import { fetchGuests, subscribeEvents, type SharedRead } from '@/data/calendarRepo';
+import type { CalendarEvent, Guest } from '@/lib/calendarEvents';
 import { timeLabel } from '@/lib/calendarItems';
+import { useCalendarDisplay } from '@/lib/calendarPrefs';
 import { toDateInput } from '@/lib/calendarUtils';
 import { EMPTY_FILTERS, groupByDay, matchesSearch, sortResults, type SearchFilters, type SearchScope } from '@/lib/calendarSearch';
 
@@ -16,11 +17,16 @@ const SCOPES: Array<{ value: SearchScope; label: string }> = [
   { value: 'all', label: 'All calendars' },
   { value: 'mine', label: 'All mine' },
   { value: 'others', label: 'All others' },
+  { value: 'one', label: 'One calendar' },
 ];
 
 interface SearchScreenProps {
   uid: string;
   sharedList: SharedRead[];
+  /** Events the viewer was invited to (another person owns them). They are searched with the viewer's own events. */
+  invited: CalendarEvent[];
+  /** Every calendar the user can see: the key (id) and the name. Feeds the "One calendar" picker. */
+  calendars: Array<{ id: string; name: string }>;
   isOn: (ownerUid: string, calendarId: string) => boolean;
   onBack: () => void;
   /** Opens the calendar on the day of a result. */
@@ -31,7 +37,8 @@ const hasFilter = (f: SearchFilters) =>
   f.scope !== 'all' || !!(f.what.trim() || f.who.trim() || f.where.trim() || f.without.trim() || f.from || f.to);
 
 /** Search across past and future events. Results form an agenda grouped by date. */
-export default function SearchScreen({ uid, sharedList, isOn, onBack, onOpenDay }: SearchScreenProps) {
+export default function SearchScreen({ uid, sharedList, invited, calendars, isOn, onBack, onOpenDay }: SearchScreenProps) {
+  const { hour12 } = useCalendarDisplay();
   const [filters, setFilters] = useState<SearchFilters>(EMPTY_FILTERS);
   const [panelOpen, setPanelOpen] = useState(false);
   const [events, setEvents] = useState<CalendarEvent[] | null>(null);
@@ -52,11 +59,43 @@ export default function SearchScreen({ uid, sharedList, isOn, onBack, onOpenDay 
 
   const set = (patch: Partial<SearchFilters>) => setFilters((f) => ({ ...f, ...patch }));
 
-  const days = useMemo(() => {
-    if (!events) return [];
+  // The viewer's own events and the events they were invited to, one entry per event.
+  const everything = useMemo(() => {
+    if (!events) return null;
+    const byKey = new Map<string, CalendarEvent>();
+    for (const ev of [...events, ...invited]) byKey.set(`${ev.ownerUid ?? uid}/${ev.id}`, ev);
+    return [...byKey.values()];
+  }, [events, invited, uid]);
+
+  // "Who" matches guest names, which live in each event's guest rows. The rows are read only for the
+  // events that pass the other filters, once per event version, and a list the viewer may not read matches nothing.
+  /** Guest lists by event version (null when the viewer may not read the list). */
+  const [guestRows, setGuestRows] = useState<Record<string, Guest[] | null>>({});
+  const requested = useRef(new Set<string>());
+  const who = filters.who.trim();
+  useEffect(() => {
+    if (!everything || !who) return;
     const ctx = { uid, isOn };
-    return groupByDay(sortResults(events.filter((ev) => matchesSearch(ev, filters, ctx))));
-  }, [events, filters, uid, isOn]);
+    const todo = everything
+      .filter((ev) => matchesSearch(ev, { ...filters, who: '' }, ctx))
+      .map((ev) => ({ key: `${ev.ownerUid ?? uid}/${ev.id}/${ev.version}`, owner: ev.ownerUid ?? uid, eventId: ev.id }))
+      .filter((t) => !requested.current.has(t.key));
+    if (todo.length === 0) return;
+    todo.forEach((t) => requested.current.add(t.key));
+    void Promise.all(todo.map(async (t) => [t.key, await fetchGuests(t.owner, t.eventId)] as const)).then((pairs) =>
+      setGuestRows((prev) => ({ ...prev, ...Object.fromEntries(pairs) })),
+    );
+  }, [everything, who, filters, uid, isOn]);
+
+  const days = useMemo(() => {
+    if (!everything) return [];
+    const ctx = { uid, isOn };
+    const withGuests = everything.map((ev) => {
+      const guests = guestRows[`${ev.ownerUid ?? uid}/${ev.id}/${ev.version}`];
+      return guests ? { ...ev, guests, guestsLoaded: true } : ev;
+    });
+    return groupByDay(sortResults(withGuests.filter((ev) => matchesSearch(ev, filters, ctx))));
+  }, [everything, filters, uid, isOn, guestRows]);
 
   // Scroll to the first day that is today or later, so the next upcoming match is in view.
   const today = toDateInput(new Date());
@@ -108,7 +147,14 @@ export default function SearchScreen({ uid, sharedList, isOn, onBack, onOpenDay 
         >
           <label className="space-y-1 text-sm">
             <span className="text-[var(--text-secondary)]">Search in</span>
-            <select className="w-full rounded-lg border border-[var(--border-default)] bg-[var(--bg-base)] px-2 py-2" value={filters.scope} onChange={(e) => set({ scope: e.target.value as SearchScope })}>
+            <select
+              className="w-full rounded-lg border border-[var(--border-default)] bg-[var(--bg-base)] px-2 py-2"
+              value={filters.scope}
+              onChange={(e) => {
+                const scope = e.target.value as SearchScope;
+                set({ scope, calendar: scope === 'one' ? filters.calendar || calendars[0]?.id || '' : filters.calendar });
+              }}
+            >
               {SCOPES.map((s) => (
                 <option key={s.value} value={s.value}>
                   {s.label}
@@ -116,6 +162,18 @@ export default function SearchScreen({ uid, sharedList, isOn, onBack, onOpenDay 
               ))}
             </select>
           </label>
+          {filters.scope === 'one' && (
+            <label className="space-y-1 text-sm">
+              <span className="text-[var(--text-secondary)]">Calendar</span>
+              <select className="w-full rounded-lg border border-[var(--border-default)] bg-[var(--bg-base)] px-2 py-2" value={filters.calendar ?? ''} onChange={(e) => set({ calendar: e.target.value })}>
+                {calendars.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <label className="space-y-1 text-sm">
             <span className="text-[var(--text-secondary)]">What</span>
             <Input value={filters.what} onChange={(e) => set({ what: e.target.value })} placeholder="Title or details" />
@@ -182,7 +240,7 @@ export default function SearchScreen({ uid, sharedList, isOn, onBack, onOpenDay 
                 {d.events.map((ev) => (
                   <li key={ev.id}>
                     <button type="button" onClick={() => openResult(ev)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-[var(--bg-card-hover)]">
-                      <span className="w-28 shrink-0 text-xs text-[var(--text-secondary)]">{ev.allDay ? 'All day' : timeLabel(new Date(ev.startMs))}</span>
+                      <span className="w-28 shrink-0 text-xs text-[var(--text-secondary)]">{ev.allDay ? 'All day' : timeLabel(new Date(ev.startMs), hour12)}</span>
                       <span className="min-w-0 flex-1 truncate text-sm font-medium">{ev.title || 'Untitled event'}</span>
                       {ev.location && <span className="hidden max-w-[30%] truncate text-xs text-[var(--text-muted)] md:block">{ev.location}</span>}
                     </button>

@@ -19,11 +19,14 @@ import { calendarKey } from '@/lib/calendarEvents';
 import { GOOGLE_COLOR, TASK_COLOR } from '@/lib/calendarItems';
 import { EVENT_COLORS } from './colors';
 import MiniMonth from './MiniMonth';
+import type { PopupAnchor } from './DayPopup';
 
 interface CalendarSidebarProps {
   anchor: Date;
   onPick: (d: Date) => void;
   onCreate: () => void;
+  /** The Create menu's Task item: opens the task popup beside the button. */
+  onCreateTask: (anchor: PopupAnchor | null) => void;
   /** Appointment schedules the user owns, shown under Booking pages. */
   bookingPages: BookingSchedule[];
   onNewBookingPage: () => void;
@@ -155,13 +158,13 @@ function CalendarMenu({ calendar: c, onOnlyThis, onColor, onHide, onOpenSettings
 
 /** Left panel of the calendar: Create, mini month, the user's calendars, calendars shared with them, and tasks/Google. */
 export default function CalendarSidebar(props: CalendarSidebarProps) {
-  const { anchor, onPick, onCreate, calendars, isOn, colorOf, onToggle, onOnlyThis, onColor, onHide, onOpenSettings, onExport } = props;
+  const { anchor, onPick, onCreate, onCreateTask, calendars, isOn, colorOf, onToggle, onOnlyThis, onColor, onHide, onOpenSettings, onExport } = props;
   const owned = calendars.filter((c) => c.role === 'owner');
   const shared = calendars.filter((c) => c.role !== 'owner');
 
   return (
     <div className="flex h-full flex-col gap-5 p-4">
-      <CreateMenu onEvent={onCreate} onTask={onCreate} onSchedule={props.onNewBookingPage} fullWidth />
+      <CreateMenu onEvent={onCreate} onTask={onCreateTask} onSchedule={props.onNewBookingPage} variant="block" />
 
       <MiniMonth anchor={anchor} onPick={onPick} />
 

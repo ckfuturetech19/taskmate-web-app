@@ -67,10 +67,10 @@ d('Groups: web and mobile share the same documents', () => {
       expect(grp.joinCode).toMatch(/^[A-Z2-9]{8}$/);
       expect((await getDoc(doc(c.db, 'groups', id, 'members', 'fresh-pro'))).data()).toMatchObject({ role: 'OWNER', userId: 'fresh-pro', groupId: id });
     });
-    it('Free cannot create or join (Pro-only on the web), unverified neither', async () => {
+    it('Free can create a team on the web; an unverified user cannot', async () => {
       const c = ctx(env, MEMBER_FREE);
-      await expect(g.createGroup(c, { name: 'x' }, 0)).rejects.toBeInstanceOf(EntitlementError);
-      await expect(g.joinGroup(c, 'ABCD2345')).rejects.toBeInstanceOf(EntitlementError);
+      const id = await g.createGroup(c, { name: 'Free team' }, 0);
+      expect((await getDoc(doc(c.db, 'groups', id))).data()).toMatchObject({ name: 'Free team', ownerId: MEMBER_FREE });
       await expect(g.createGroup(ctx(env, 'no-user-doc'), { name: 'x' }, 0)).rejects.toMatchObject({ decision: { reason: 'unverified' } });
     });
     it('enforces the 5-owned-groups limit and an empty name', async () => {
@@ -182,7 +182,7 @@ d('Groups: web and mobile share the same documents', () => {
     });
   });
 
-  describe('group tasks: Pro vs Free (same rule as personal tasks)', () => {
+  describe('group tasks: Free and Pro (a deadline is the only Pro write)', () => {
     it('Pro member creates, edits, completes and deletes; documents stay in the phone format', async () => {
       const c = ctx(env, MEMBER_PRO);
       const id = await g.createGroupTask(c, 'g1', { title: 'Pay electricity', priorityLevel: 'medium', dueDate: '2026-12-10T10:00:00.000Z' });
@@ -194,12 +194,14 @@ d('Groups: web and mobile share the same documents', () => {
       await g.deleteGroupTask(c, 'g1', id);
       expect((await getDoc(doc(c.db, 'groups', 'g1', 'tasks', id))).data()).toMatchObject({ isDeleted: true });
     });
-    it('Free member can read but not create, edit, complete or delete (data layer), and the phone task is untouched', async () => {
+    it('Free member can create, edit, complete and delete team tasks; a deadline is refused, and the phone task is untouched', async () => {
       const c = ctx(env, MEMBER_FREE);
-      await expect(g.createGroupTask(c, 'g1', { title: 'x' })).rejects.toBeInstanceOf(EntitlementError);
-      await expect(g.updateGroupTask(c, 'g1', 't-phone', { title: 'y' })).rejects.toBeInstanceOf(EntitlementError);
-      await expect(g.updateGroupTask(c, 'g1', 't-phone', { isCompleted: true })).rejects.toBeInstanceOf(EntitlementError);
-      await expect(g.deleteGroupTask(c, 'g1', 't-phone')).rejects.toBeInstanceOf(EntitlementError);
+      const id = await g.createGroupTask(c, 'g1', { title: 'Free task' });
+      await g.updateGroupTask(c, 'g1', id, { title: 'Free task, edited' });
+      await g.updateGroupTask(c, 'g1', id, { isCompleted: true });
+      await g.deleteGroupTask(c, 'g1', id);
+      await expect(g.createGroupTask(c, 'g1', { title: 'x', deadline: '2026-12-20T09:00:00.000Z' })).rejects.toMatchObject({ decision: { feature: 'task.deadline', reason: 'pro-only' } });
+      await expect(g.updateGroupTask(c, 'g1', 't-phone', { deadline: '2026-12-20T09:00:00.000Z' })).rejects.toBeInstanceOf(EntitlementError);
       expect((await getDoc(doc(c.db, 'groups', 'g1', 'tasks', 't-phone'))).data()).toMatchObject({ title: 'Buy detergent', isCompleted: false, isDeleted: false });
     });
     it('a Pro user who is not a member cannot write tasks into the group (rules)', async () => {
@@ -213,7 +215,8 @@ d('Groups: web and mobile share the same documents', () => {
     it('a member leaves (own member doc removed); a member cannot remove someone else', async () => {
       await g.leaveGroup(ctx(env, MEMBER_PRO), 'g1');
       expect((await getDoc(doc(ctx(env, OWNER).db as never, 'groups', 'g1', 'members', MEMBER_PRO))).exists()).toBe(false);
-      await expect(g.leaveGroup(ctx(env, MEMBER_FREE), 'g1')).rejects.toBeInstanceOf(EntitlementError); // Free: refused by the data layer
+      await g.leaveGroup(ctx(env, MEMBER_FREE), 'g1'); // Free can leave a team on the web too
+      expect((await getDoc(doc(ctx(env, OWNER).db as never, 'groups', 'g1', 'members', MEMBER_FREE))).exists()).toBe(false);
       const db = ctx(env, MEMBER_PRO).db as never;
       await assertFails(setDoc(doc(db, 'groups', 'g1', 'members', 'x'), { userId: 'x', role: 'MEMBER' })); // members cannot add members
     });

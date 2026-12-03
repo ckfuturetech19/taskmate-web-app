@@ -6,6 +6,7 @@ import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMe
 import { CALENDAR_VIEWS, type CalendarView } from '@/lib/calendarUtils';
 import type { CalendarPrefs, CalendarSurface } from '@/lib/calendarPrefs';
 import CreateMenu from './CreateMenu';
+import type { PopupAnchor } from './DayPopup';
 import MiniMonth from './MiniMonth';
 import SurfaceToggle from './SurfaceToggle';
 
@@ -23,6 +24,8 @@ interface CalendarToolbarProps {
   onPickDate: (d: Date) => void;
   onGoToDate: () => void;
   onCreate: () => void;
+  /** The Create menu's Task item: opens the task popup beside the button. */
+  onCreateTask: (anchor: PopupAnchor | null) => void;
   onNewBookingPage: () => void;
   onPref: (patch: Partial<CalendarPrefs>) => void;
   surface: CalendarSurface;
@@ -40,7 +43,7 @@ const viewLabel = (view: CalendarView, customDays: number) => (view === 'custom'
 
 /** Top bar of the calendar surface: sidebar toggle, Today, arrows, title, view switcher and settings. */
 export default function CalendarToolbar(props: CalendarToolbarProps) {
-  const { title, anchor, view, prefs, sidebarOpen, onToggleSidebar, onView, onToday, onPrev, onNext, onPickDate, onGoToDate, onCreate, onNewBookingPage, onPref, surface, onSurface, onScreen, onPrint, onShortcuts, onAppearance, syncSlot } = props;
+  const { title, anchor, view, prefs, sidebarOpen, onToggleSidebar, onView, onToday, onPrev, onNext, onPickDate, onGoToDate, onCreate, onCreateTask, onNewBookingPage, onPref, surface, onSurface, onScreen, onPrint, onShortcuts, onAppearance, syncSlot } = props;
   const weekendsDisabled = view === 'day';
 
   return (
@@ -57,7 +60,7 @@ export default function CalendarToolbar(props: CalendarToolbarProps) {
         <PanelLeft className="h-5 w-5" />
       </Button>
 
-      {!sidebarOpen && <CreateMenu onEvent={onCreate} onTask={onCreate} onSchedule={onNewBookingPage} />}
+      {!sidebarOpen && <CreateMenu onEvent={onCreate} onTask={onCreateTask} onSchedule={onNewBookingPage} />}
 
       <Button variant="outline" size="sm" onClick={onToday} title="Go to today (T)" className="rounded-full px-4">
         Today

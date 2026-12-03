@@ -10,8 +10,17 @@ export interface CapturedTask {
   hasTime: boolean;
   repeat: string | null;
   reminder: string | null;
-  priority: 'high' | 'low' | null;
+  priority: 'high' | 'medium' | 'low' | null;
+  /** #project, without the # */
+  project: string | null;
+  /** @label words, without the @ */
+  labels: string[];
+  /** +assignee, without the + */
+  assignee: string | null;
 }
+
+/** p1 = high, p2 = medium, p3 = low, p4 = no priority (the same scale as the Android app). */
+const P_LEVEL: Record<string, CapturedTask['priority']> = { '1': 'high', '2': 'medium', '3': 'low', '4': null };
 
 const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
@@ -60,9 +69,27 @@ function parseOne(raw: string, now: Date): CapturedTask | null {
     return m;
   };
 
+  // #project, @label and +assignee are single words: they are lifted out of the sentence first
+  const takeTokens = (prefix: string): string[] => {
+    const found: string[] = [];
+    const re = new RegExp(`(?:^|\\s)${prefix}([\\p{L}\\p{N}_-]+)(?=[\\s,.;!?]|$)`, 'u');
+    let hit: RegExpMatchArray | null;
+    while ((hit = text.match(re))) {
+      found.push(hit[1]);
+      text = text.replace(hit[0], ' ');
+    }
+    return found;
+  };
+  const projects = takeTokens('#');
+  const labels = takeTokens('@');
+  const assignees = takeTokens('\\+');
+
   let priority: CapturedTask['priority'] = null;
   if (take(/\b(urgent(ly)?|asap|high[- ]priority|important|critical)\b/i)) priority = 'high';
   else if (take(/\blow[- ]priority\b/i)) priority = 'low';
+  // an explicit p1-p4 token wins over the words above
+  const pToken = take(/(?:^|\s)p([1-4])(?=[\s,.;!?]|$)/i);
+  if (pToken) priority = P_LEVEL[pToken[1]];
 
   // reminder: "remind me 2 days before", "remind me 30 minutes before"
   let reminder: string | null = null;
@@ -184,7 +211,17 @@ function parseOne(raw: string, now: Date): CapturedTask | null {
   title = title.replace(/^[,;:.\-–\s]+|[,;:.\-–\s]+$/g, '').trim();
   if (!title) title = raw.trim();
 
-  return { title: cap(title), due, hasTime: hour !== null, repeat, reminder, priority };
+  return {
+    title: cap(title),
+    due,
+    hasTime: hour !== null,
+    repeat,
+    reminder,
+    priority,
+    project: projects[0] ?? null,
+    labels,
+    assignee: assignees[0] ?? null,
+  };
 }
 
 /** Splits input into separate tasks (new lines, semicolons, "and then"). */
@@ -196,6 +233,47 @@ export function parseCapture(input: string, now: Date = new Date()): CapturedTas
     .slice(0, 6)
     .map((p) => parseOne(p, now))
     .filter((t): t is CapturedTask => t !== null);
+}
+
+export type TokenKind = 'priority' | 'project' | 'label' | 'assignee';
+
+const TOKEN_RE = /(^|\s)(p[1-4]|#[\p{L}\p{N}_-]+|@[\p{L}\p{N}_-]+|\+[\p{L}\p{N}_-]+)(?=[\s,.;!?]|$)/giu;
+
+const kindOf = (token: string): TokenKind => {
+  if (token[0] === '#') return 'project';
+  if (token[0] === '@') return 'label';
+  if (token[0] === '+') return 'assignee';
+  return 'priority';
+};
+
+/** Splits a line into plain text and Quick Add tokens, so the input can show the tokens highlighted. */
+export function tokenize(input: string): Array<{ text: string; kind: TokenKind | null }> {
+  const out: Array<{ text: string; kind: TokenKind | null }> = [];
+  let last = 0;
+  for (const m of input.matchAll(TOKEN_RE)) {
+    const start = (m.index ?? 0) + m[1].length;
+    if (start > last) out.push({ text: input.slice(last, start), kind: null });
+    out.push({ text: m[2], kind: kindOf(m[2]) });
+    last = start + m[2].length;
+  }
+  if (last < input.length) out.push({ text: input.slice(last), kind: null });
+  return out;
+}
+
+/** The line without one token (used when its chip is removed). */
+export function removeToken(input: string, token: string): string {
+  let removed = false;
+  return tokenize(input)
+    .map((seg) => {
+      if (!removed && seg.kind && seg.text === token) {
+        removed = true;
+        return '';
+      }
+      return seg.text;
+    })
+    .join('')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
 }
 
 export function formatDue(t: CapturedTask): string {

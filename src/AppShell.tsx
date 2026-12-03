@@ -3,6 +3,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MotionConfig } from "framer-motion";
 import { Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { TaskProvider } from "@/contexts/TaskContext";
@@ -17,6 +18,7 @@ import { WorkspaceProvider } from "@/providers/WorkspaceProvider";
 import ProtectedRoute from "@/components/ProtectedRoute";
 import LoadingPage from "@/components/LoadingPage";
 import { whenIdle } from "@/lib/idle";
+import { ALL_STEPS } from "@/lib/onboarding";
 const Auth = lazy(() => import("./pages/Auth"));
 const Dashboard = lazy(() => import("./pages/Dashboard"));
 const Tasks = lazy(() => import("./pages/Tasks"));
@@ -31,6 +33,7 @@ const Notes = lazy(() => import("./pages/Notes"));
 const Milestones = lazy(() => import("./pages/Milestones"));
 const CalendarPage = lazy(() => import("./pages/Calendar"));
 const CalendarSettingsPage = lazy(() => import("./pages/CalendarSettings"));
+const OnboardingScreen = lazy(() => import("./components/onboarding/OnboardingScreens"));
 import NotFound from "./pages/NotFound";
 const ProjectListPage = lazy(() => import("./pages/ProjectListPage"));
 const ProjectDetailsPage = lazy(() => import("./pages/ProjectDetailsPage").then((m) => ({ default: m.ProjectDetailsPage })));
@@ -40,6 +43,9 @@ const WorkspaceSettingsPage = lazy(() => import("./pages/WorkspaceSettingsPage")
 const WorkspaceDashboardPage = lazy(() => import("./pages/WorkspaceDashboardPage"));
 const WorkspaceNotifications = lazy(() => import("./modules/notifications/WorkspaceNotifications").then((m) => ({ default: m.WorkspaceNotifications })));
 const WorkspaceInvitations = lazy(() => import("./modules/notifications/WorkspaceInvitations").then((m) => ({ default: m.WorkspaceInvitations })));
+const OrgsHome = lazy(() => import("./components/orgs/OrgsHome"));
+const OrgShell = lazy(() => import("./components/orgs/OrgShell"));
+const MyWork = lazy(() => import("./components/orgs/MyWork"));
 import { AnimatePresence } from "framer-motion";
 
 const queryClient = new QueryClient();
@@ -54,6 +60,18 @@ const AppContent = () => {
       <AnimatePresence mode="wait">
         <Routes location={location} key={location.pathname}>
           <Route path="/auth" element={<Auth />} />
+          {ALL_STEPS.map((stepId) => (
+            <Route
+              key={stepId}
+              path={`/onboard/${stepId}`}
+              element={
+                <ProtectedRoute onboarding>
+                  <OnboardingScreen step={stepId} />
+                </ProtectedRoute>
+              }
+            />
+          ))}
+          <Route path="/onboard/*" element={<Navigate to="/onboard/welcome" replace />} />
           <Route path="/dashboard" element={
             <ProtectedRoute><Dashboard /></ProtectedRoute>
           } />
@@ -98,6 +116,15 @@ const AppContent = () => {
           } />
           <Route path="/milestones/:id" element={
             <Navigate to="/milestones" replace />
+          } />
+          <Route path="/orgs" element={
+            <ProtectedRoute><OrgsHome /></ProtectedRoute>
+          } />
+          <Route path="/orgs/:orgId/*" element={
+            <ProtectedRoute><OrgShell /></ProtectedRoute>
+          } />
+          <Route path="/my-work" element={
+            <ProtectedRoute><MyWork /></ProtectedRoute>
           } />
           <Route path="/projects" element={
             <ProtectedRoute><ProjectListPage /></ProtectedRoute>
@@ -150,7 +177,9 @@ const AppShell = () => {
     loadOneSignal();
   }, []);
 
+  // "user": framer-motion skips movement (not fades) for people who asked the system to reduce motion.
   return (
+    <MotionConfig reducedMotion="user">
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <WorkspaceProvider>
@@ -176,6 +205,7 @@ const AppShell = () => {
         </WorkspaceProvider>
       </AuthProvider>
     </QueryClientProvider>
+    </MotionConfig>
   );
 };
 

@@ -139,10 +139,18 @@ export function itemColor(it: CalendarItem): string {
   return it.color;
 }
 
-export function chipStyle(it: CalendarItem): { background: string; borderLeftColor: string } {
-  return { background: `${it.color}2e`, borderLeftColor: it.color };
+/** Event chips are solid in the item's colour, with white or black text (the "colour set" setting). */
+export function chipStyle(it: CalendarItem, textColour: 'white' | 'black' = 'white'): { background: string; borderLeftColor: string; color: string } {
+  return { background: it.color, borderLeftColor: it.color, color: textColour === 'black' ? '#111111' : '#ffffff' };
 }
 
-export function timeLabel(d: Date): string {
-  return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+/** A clock time. `hour12` undefined follows the device; true is 12-hour; false is 24-hour. */
+export function timeLabel(d: Date, hour12?: boolean): string {
+  return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', hourCycle: hourCycle(hour12) });
+}
+
+/** The hour cycle for an explicit 12- or 24-hour choice; undefined keeps the device setting. */
+export function hourCycle(hour12?: boolean): 'h12' | 'h23' | undefined {
+  if (hour12 === undefined) return undefined;
+  return hour12 ? 'h12' : 'h23';
 }

@@ -68,6 +68,7 @@ export function taskFromDoc(id: string, data: Raw): Task {
     dueDate: toIso(data.dueDate),
     reminder: toIso(data.reminder),
     reminderUtc: toIso(data.reminderUtc),
+    deadline: toIso(data.deadline),
     isCompleted: toBool(data.isCompleted),
     isCompletedToday: toBool(data.isCompletedToday),
     lastCompletedDate: toIso(data.lastCompletedDate),

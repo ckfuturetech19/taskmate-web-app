@@ -1,19 +1,31 @@
-import { useMemo, useState } from 'react';
-import { CheckCircle2, Circle, ListChecks, Plus, Repeat, Search, Trash2, X } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { CalendarCheck, CheckCircle2, Circle, ListChecks, Plus, Repeat, Search, Trash2 } from 'lucide-react';
 import AppLayout from '@/components/app/AppLayout';
 import TaskEditor from '@/components/tasks/TaskEditor';
 import QuickAdd from '@/components/tasks/QuickAdd';
 import PendingCapturePanel from '@/components/tasks/PendingCapturePanel';
-import { Link } from 'react-router-dom';
+import UpcomingWeek from '@/components/tasks/UpcomingWeek';
+import CreateMenu from '@/components/calendar/CreateMenu';
+import Nudge from '@/components/activation/Nudge';
+import QuickCreate from '@/components/calendar/QuickCreate';
+import type { PopupAnchor } from '@/components/calendar/DayPopup';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useTaskLists } from '@/hooks/useTaskLists';
+import { defaultStart, newDraft, type EventDraft } from '@/lib/calendarDraft';
+import { taskFieldsFromDraft, taskSeedFromDraft, type TaskSeed } from '@/lib/taskDraft';
 import { useNotificationPermission } from '@/hooks/useNotificationPermission';
 import { EmptyState, ErrorNotice, OfflineNotice, Panel, SkeletonRows, btnPrimary, btnSecondary, formatDue, inputCls, PRIORITY_STYLE } from '@/components/app/kit';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
+import { useAuth } from '@/contexts/AuthContext';
+import { markLessonLearned } from '@/data/onboardingRepo';
 import { useTaskContext } from '@/contexts/TaskContext';
 import { useEntitlement } from '@/contexts/EntitlementContext';
 import { useUpgradeGate } from '@/components/premium/UpgradeGate';
 import { toast } from '@/hooks/use-toast';
 import { safeIsPast, safeIsToday, safeParseDate } from '@/lib/dateUtils';
+import { completionsByDay, dayKey } from '@/lib/productivity';
+import { noonOn } from '@/lib/upcomingWeek';
 import { cn } from '@/lib/utils';
 import type { Task } from '@/types/task';
 
@@ -32,31 +44,36 @@ const subtaskProgress = (t: Task) => {
   return total ? `${t.subtasks!.filter((s) => s.completed).length}/${total}` : null;
 };
 
+/** Original art for "Today is clear": a soft ring with a check mark, in the app's accent colours. */
+const ClearedArt = ({ className }: { className?: string }) => (
+  <svg viewBox="0 0 80 80" className={className} aria-hidden="true">
+    <circle cx="40" cy="40" r="36" className="fill-[#7a54b8]/10 dark:fill-[#b79cff]/10" />
+    <circle cx="40" cy="40" r="24" className="fill-[#2f9e97]/15" />
+    <path d="M28 41.5l8 8 16-17" fill="none" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" className="stroke-[#2f9e97]" />
+    <circle cx="66" cy="14" r="3" className="fill-[#7a54b8] dark:fill-[#b79cff]" />
+    <circle cx="12" cy="62" r="2" className="fill-[#2f9e97]" />
+  </svg>
+);
+
 /* -------------------------------------------------------------------- row */
 
-const TaskRow = ({ task, canManage, onOpen, onToggle, groupName }: { task: Task; canManage: boolean; onOpen: () => void; onToggle: () => void; groupName?: string }) => {
+const TaskRow = ({ task, onOpen, onToggle, groupName }: { task: Task; onOpen: () => void; onToggle: () => void; groupName?: string }) => {
   const due = formatDue(task.dueDate);
   const sub = subtaskProgress(task);
   const state = dueState(task);
   const done = !!task.isCompleted;
   return (
     <li className="flex items-center gap-1 border-b border-slate-100 last:border-0 dark:border-white/5">
-      {canManage ? (
-        <button
-          type="button"
-          role="checkbox"
-          aria-checked={done}
-          aria-label={`${done ? 'Mark incomplete' : 'Mark complete'}: ${task.title}`}
-          onClick={onToggle}
-          className="ml-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-slate-400 hover:text-[#7a54b8]"
-        >
-          {done ? <CheckCircle2 className="h-5 w-5 text-[#2f9e97]" /> : <Circle className="h-5 w-5" />}
-        </button>
-      ) : (
-        <span className="ml-2 flex h-9 w-9 shrink-0 items-center justify-center text-slate-300 dark:text-slate-600" aria-hidden="true">
-          {done ? <CheckCircle2 className="h-5 w-5 text-[#2f9e97]/70" /> : <Circle className="h-5 w-5" />}
-        </span>
-      )}
+      <button
+        type="button"
+        role="checkbox"
+        aria-checked={done}
+        aria-label={`${done ? 'Mark incomplete' : 'Mark complete'}: ${task.title}`}
+        onClick={onToggle}
+        className="ml-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-slate-400 hover:text-[#7a54b8]"
+      >
+        {done ? <CheckCircle2 className="h-5 w-5 text-[#2f9e97]" /> : <Circle className="h-5 w-5" />}
+      </button>
       <button type="button" onClick={onOpen} className="flex min-h-[60px] min-w-0 flex-1 items-center gap-3 py-2.5 pr-4 text-left">
         <span className="min-w-0 flex-1">
           <span className={cn('block truncate text-[15px] font-medium', done ? 'text-slate-400 line-through dark:text-slate-500' : 'text-slate-900 dark:text-slate-100')}>{task.title || 'Untitled task'}</span>
@@ -87,8 +104,8 @@ const Field = ({ label, children }: { label: string; children: React.ReactNode }
   </div>
 );
 
-const TaskDetail = ({ task, canManage, onClose, onEdit, onDelete, onToggleSubtask, onUpgrade }: {
-  task: Task | null; canManage: boolean; onClose: () => void; onEdit: (t: Task) => void; onDelete: (t: Task) => void; onToggleSubtask: (t: Task, id: string) => void; onUpgrade: () => void;
+const TaskDetail = ({ task, onClose, onEdit, onDelete, onToggleSubtask }: {
+  task: Task | null; onClose: () => void; onEdit: (t: Task) => void; onDelete: (t: Task) => void; onToggleSubtask: (t: Task, id: string) => void;
 }) => (
   <Sheet open={!!task} onOpenChange={(o) => !o && onClose()}>
     <SheetContent side="right" className="flex w-full flex-col gap-0 overflow-y-auto border-slate-200 bg-white p-0 dark:border-white/10 dark:bg-[#12121a] sm:max-w-[440px]">
@@ -103,6 +120,7 @@ const TaskDetail = ({ task, canManage, onClose, onEdit, onDelete, onToggleSubtas
           </div>
           <dl className="flex-1 space-y-5 p-5">
             {formatDue(task.dueDate) && <Field label="Due">{formatDue(task.dueDate)}</Field>}
+            {formatDue(task.deadline) && <Field label="Deadline">{formatDue(task.deadline)}</Field>}
             {formatDue(task.reminder) && <Field label="Reminder">{formatDue(task.reminder)}</Field>}
             {task.recurrenceType && task.recurrenceType !== 'none' && <Field label="Repeats"><span className="capitalize">{task.recurrenceType}</span></Field>}
             {task.description && <Field label="Description"><span className="whitespace-pre-wrap break-words text-[15px] leading-relaxed">{task.description}</span></Field>}
@@ -111,17 +129,10 @@ const TaskDetail = ({ task, canManage, onClose, onEdit, onDelete, onToggleSubtas
                 <ul className="mt-1 space-y-1">
                   {task.subtasks.map((s) => (
                     <li key={s.id} className="flex items-center gap-2.5 py-1">
-                      {canManage ? (
-                        <button type="button" role="checkbox" aria-checked={s.completed} aria-label={s.title} onClick={() => onToggleSubtask(task, s.id)} className="flex h-6 w-6 items-center justify-center">
-                          {s.completed ? <CheckCircle2 className="h-[18px] w-[18px] text-[#2f9e97]" /> : <Circle className="h-[18px] w-[18px] text-slate-400" />}
-                        </button>
-                      ) : (
-                        <span className="flex h-6 w-6 items-center justify-center" aria-hidden="true">
-                          {s.completed ? <CheckCircle2 className="h-[18px] w-[18px] text-[#2f9e97]/70" /> : <Circle className="h-[18px] w-[18px] text-slate-300 dark:text-slate-600" />}
-                        </span>
-                      )}
+                      <button type="button" role="checkbox" aria-checked={s.completed} aria-label={s.title} onClick={() => onToggleSubtask(task, s.id)} className="flex h-6 w-6 items-center justify-center">
+                        {s.completed ? <CheckCircle2 className="h-[18px] w-[18px] text-[#2f9e97]" /> : <Circle className="h-[18px] w-[18px] text-slate-400" />}
+                      </button>
                       <span className={cn('text-[15px]', s.completed && 'text-slate-400 line-through')}>{s.title}</span>
-                      {!canManage && <span className="sr-only">{s.completed ? 'completed' : 'pending'}</span>}
                     </li>
                   ))}
                 </ul>
@@ -129,17 +140,10 @@ const TaskDetail = ({ task, canManage, onClose, onEdit, onDelete, onToggleSubtas
             )}
           </dl>
           <div className="border-t border-slate-200 p-4 dark:border-white/10">
-            {canManage ? (
-              <div className="flex gap-2">
-                <button type="button" className={cn(btnPrimary, 'flex-1')} onClick={() => onEdit(task)}>Edit task</button>
-                <button type="button" className={btnSecondary} onClick={() => onDelete(task)} aria-label="Delete task"><Trash2 className="h-4 w-4" /></button>
-              </div>
-            ) : (
-              <p className="text-[13px] leading-relaxed text-slate-500 dark:text-slate-400">
-                You are viewing this task. Editing from the web is part of Pro; you can keep editing it in the Android app.{' '}
-                <button type="button" onClick={onUpgrade} className="font-medium text-[#7a54b8] underline-offset-2 hover:underline dark:text-[#b79cff]">About Pro</button>
-              </p>
-            )}
+            <div className="flex gap-2">
+              <button type="button" className={cn(btnPrimary, 'flex-1')} onClick={() => onEdit(task)}>Edit task</button>
+              <button type="button" className={btnSecondary} onClick={() => onDelete(task)} aria-label="Delete task"><Trash2 className="h-4 w-4" /></button>
+            </div>
           </div>
         </>
       )}
@@ -160,21 +164,28 @@ const FILTERS: Array<{ id: Filter; label: string }> = [
 const Tasks = () => {
   const { tasks, groups, tasksLoading, tasksOffline, tasksError, getPersonalTasks, addTask, updateTask, deleteTask, toggleTaskComplete } = useTaskContext();
   const { entitlement, can, loading: planLoading } = useEntitlement();
-  const { gateFor, handleError, openGate } = useUpgradeGate();
-  const canManage = entitlement.isPro;
+  const { user } = useAuth();
+  const { gateFor, handleError } = useUpgradeGate();
   const notif = useNotificationPermission();
 
   const [scope, setScope] = useState<'mine' | 'groups'>('mine');
   const [filter, setFilter] = useState<Filter>('all');
   const [q, setQ] = useState('');
+  // Starting a search ticks the "Search your tasks" lesson once.
+  const searching = q.trim().length > 0;
+  useEffect(() => {
+    if (searching) markLessonLearned(user?.id ?? '', 'l17');
+  }, [searching, user?.id]);
   const [openId, setOpenId] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<{ open: boolean; task: Task | null }>({ open: false, task: null });
+  const [dialog, setDialog] = useState<{ open: boolean; task: Task | null; dueDefault?: string; seed?: TaskSeed }>({ open: false, task: null });
+  /** The Create menu's Task popup, open beside the button that was used. */
+  const [popup, setPopup] = useState<{ draft: EventDraft; anchor: PopupAnchor | null; saving: boolean; error: string | null } | null>(null);
+  const navigate = useNavigate();
+  const location = useLocation();
+  const lists = useTaskLists(user?.uid ?? null);
   const [confirmDelete, setConfirmDelete] = useState<Task | null>(null);
-  const [noteDismissed, setNoteDismissed] = useState(() => {
-    try { return sessionStorage.getItem('tm_free_tasks_note') === '1'; } catch { return false; }
-  });
 
-  const personal = useMemo(() => (scope === 'mine' ? getPersonalTasks() : tasks.filter((t) => t.groupId)), [scope, getPersonalTasks, tasks]); // eslint-disable-line react-hooks/exhaustive-deps
+  const personal = useMemo(() => (scope === 'mine' ? getPersonalTasks() : tasks.filter((t) => t.groupId)), [scope, getPersonalTasks, tasks]);
   const groupName = (t: Task) => (scope === 'groups' ? groups.find((g) => g.id === t.groupId)?.name : undefined);
   const opened = personal.find((t) => t.id === openId) ?? null;
 
@@ -188,6 +199,13 @@ const Tasks = () => {
     }
     return c;
   }, [personal]);
+
+  const openPersonal = useMemo(() => personal.filter((t) => !t.isCompleted), [personal]);
+  const doneToday = useMemo(() => {
+    const now = new Date();
+    return completionsByDay(personal, now).get(dayKey(now)) ?? 0;
+  }, [personal]);
+  const firstName = (user?.displayName || '').split(' ')[0];
 
   const visible = useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -207,10 +225,62 @@ const Tasks = () => {
     }
   };
 
-  const startAdd = () => {
+  /** Opens the editor. A day from the week strip becomes the due date (at noon, so it stays on that day). */
+  const startAdd = (day?: Date) => {
     const d = can('task.create');
     if (!d.allowed) return gateFor('task.create', d);
-    setDialog({ open: true, task: null });
+    setDialog({ open: true, task: null, dueDefault: day ? noonOn(day).toISOString() : undefined });
+  };
+
+  /** The Create menu's Task item. The popup starts at the next whole hour, like the Calendar's. */
+  const openTaskPopup = (anchor: PopupAnchor | null) => {
+    const d = can('task.create');
+    if (!d.allowed) return gateFor('task.create', d);
+    setPopup({ draft: newDraft(defaultStart(new Date()), { kind: 'task' }), anchor, saving: false, error: null });
+  };
+
+  const savePopup = async () => {
+    if (!popup) return;
+    setPopup((p) => (p ? { ...p, saving: true, error: null } : p));
+    try {
+      const fields = { ...taskFieldsFromDraft(popup.draft), colorIndex: personal.length % 12 };
+      await addTask(fields as Omit<Task, 'id' | 'createdAt' | 'userId' | 'completed'>);
+      learnFromTasks([fields]);
+      setPopup(null);
+    } catch (e) {
+      if (handleError(e)) return setPopup(null);
+      setPopup((p) => (p ? { ...p, saving: false, error: e instanceof Error ? e.message : 'Could not save the task.' } : p));
+    }
+  };
+
+  /** "More options" in the popup: the full task editor, started from what the popup holds. */
+  const moreFromPopup = () => {
+    if (!popup) return;
+    const dueDefault = taskFieldsFromDraft(popup.draft).dueDate;
+    setPopup(null);
+    setDialog({ open: true, task: null, dueDefault, seed: taskSeedFromDraft(popup.draft) });
+  };
+
+  // The Calendar's task popup hands "More options" over here with its values; open the editor with them once.
+  useEffect(() => {
+    const incoming = (location.state as { newTask?: { seed: TaskSeed; dueDefault?: string } } | null)?.newTask;
+    if (!incoming) return;
+    navigate(location.pathname, { replace: true, state: null });
+    const d = can('task.create');
+    if (!d.allowed) {
+      gateFor('task.create', d);
+      return;
+    }
+    setDialog({ open: true, task: null, dueDefault: incoming.dueDefault, seed: incoming.seed });
+  }, [location.state, location.pathname, navigate, can, gateFor]);
+
+  /** Ticks the setup-guide lessons that a saved task teaches: a due date, a priority, a repeat, a list (project). */
+  const learnFromTasks = (items: Array<Partial<Task>>) => {
+    const uid = user?.id ?? '';
+    if (items.some((t) => t.dueDate)) markLessonLearned(uid, 'l10');
+    if (items.some((t) => t.priorityLevel && t.priorityLevel !== 'none')) markLessonLearned(uid, 'l11');
+    if (items.some((t) => t.recurrenceType && t.recurrenceType !== 'none')) markLessonLearned(uid, 'l13');
+    if (items.some((t) => t.listId)) markLessonLearned(uid, 'l05');
   };
 
   const save = async (data: Partial<Task> & { title: string }) => {
@@ -218,9 +288,11 @@ const Tasks = () => {
     try {
       if (editing?.id) await updateTask(editing.id, data);
       else await addTask(data as Omit<Task, 'id' | 'createdAt' | 'userId' | 'completed'>);
-      setDialog({ open: false, task: null });
+      learnFromTasks([data]);
+      // Close without clearing the task, so the sheet keeps its heading and values while it fades out.
+      setDialog((d) => ({ ...d, open: false }));
     } catch (e) {
-      if (handleError(e)) return setDialog({ open: false, task: null });
+      if (handleError(e)) return setDialog((d) => ({ ...d, open: false }));
       throw e; // the editor shows the message and keeps what was typed
     }
   };
@@ -228,6 +300,8 @@ const Tasks = () => {
   const quickAdd = async (items: Array<Partial<Task> & { title: string }>) => {
     try {
       for (const t of items) await addTask(t as Omit<Task, 'id' | 'createdAt' | 'userId' | 'completed'>);
+      learnFromTasks(items);
+      markLessonLearned(user?.id ?? '', 'l18');
       toast({ title: items.length === 1 ? 'Task added' : `${items.length} tasks added` });
     } catch (e) {
       if (!handleError(e)) toast({ title: 'Could not add the task', description: e instanceof Error ? e.message : undefined, variant: 'destructive' });
@@ -243,11 +317,15 @@ const Tasks = () => {
       ].filter((s) => s.items.length)
     : [{ key: 'flat', label: '', items: visible }];
 
+  // The same Create menu as the Calendar: Event and Appointment schedule open there; Task opens the popup here.
   const addBtn = (
-    <button type="button" onClick={startAdd} disabled={planLoading} className={btnPrimary}>
-      <Plus className="h-4 w-4" aria-hidden="true" /> <span className="max-sm:sr-only">Add task</span>
-      {!canManage && <span className="ml-0.5 max-sm:hidden rounded bg-white/20 px-1 text-[10px] font-bold tracking-wide">PRO</span>}
-    </button>
+    <CreateMenu
+      variant="pill"
+      disabled={planLoading}
+      onEvent={() => navigate('/calendar', { state: { create: 'event' } })}
+      onTask={openTaskPopup}
+      onSchedule={() => navigate('/calendar', { state: { create: 'schedule' } })}
+    />
   );
 
   const groupsBtn = <Link to="/groups" className={btnSecondary}>Manage groups</Link>;
@@ -262,16 +340,7 @@ const Tasks = () => {
           ))}
         </div>
         {scope === 'mine' && <PendingCapturePanel />}
-        {scope === 'mine' && <QuickAdd canManage={canManage} allowReminder={notif.state === 'granted'} nextColorIndex={personal.length % 12} onLocked={() => gateFor('task.create', { reason: entitlement.isUnverified ? 'unverified' : 'pro-only' })} onAdd={quickAdd} />}
-        {!canManage && !entitlement.isUnverified && !noteDismissed && (
-          <div className="flex items-start gap-3 rounded-lg border border-slate-200 bg-white px-4 py-3 text-[13px] leading-relaxed text-slate-600 dark:border-white/10 dark:bg-[#12121a] dark:text-slate-400">
-            <p className="flex-1">
-              You are viewing your tasks, including those created in the Android app. Creating and editing tasks on the web is part of Pro.{' '}
-              <button type="button" onClick={() => gateFor('task.create', { reason: 'pro-only' })} className="font-medium text-[#7a54b8] hover:underline dark:text-[#b79cff]">About Pro</button>
-            </p>
-            <button type="button" aria-label="Dismiss" onClick={() => { setNoteDismissed(true); try { sessionStorage.setItem('tm_free_tasks_note', '1'); } catch { /* ignore */ } }} className="text-slate-400 hover:text-slate-600"><X className="h-4 w-4" /></button>
-          </div>
-        )}
+        {scope === 'mine' && <QuickAdd allowReminder={notif.state === 'granted'} nextColorIndex={personal.length % 12} onAdd={quickAdd} />}
 
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div role="tablist" aria-label="Filter tasks" className="flex gap-1 overflow-x-auto pb-1 sm:pb-0">
@@ -298,17 +367,52 @@ const Tasks = () => {
           </label>
         </div>
 
+        {scope === 'mine' && (filter === 'today' || filter === 'upcoming') && (
+          <Nudge
+            uid={user?.id ?? null}
+            nudgeKey="connect-calendar"
+            title="Connect your calendar"
+            body="See your Google Calendar events next to your tasks on Today and Upcoming."
+            action={<Link to="/calendar" className="text-sm font-medium text-[var(--brand-purple)] hover:underline">Open Calendar</Link>}
+          />
+        )}
+        {scope === 'mine' && filter === 'upcoming' && !tasksLoading && !tasksError && (
+          <UpcomingWeek tasks={openPersonal} onAdd={(day) => startAdd(day)} onOpen={(t) => setOpenId(t.id!)} />
+        )}
+
         {tasksError ? (
           <ErrorNotice title="Could not load your tasks" body={tasksError.message || 'Check your connection and reload the page.'} />
         ) : tasksLoading ? (
           <Panel><SkeletonRows rows={5} /></Panel>
+        ) : filter === 'today' && !q && personal.length > 0 && visible.length === 0 ? (
+          <Panel>
+            {doneToday > 0 ? (
+              <div className="flex flex-col items-center px-6 py-12 text-center" data-testid="today-cleared">
+                <ClearedArt className="mb-4 h-20 w-20" />
+                <h3 className="text-[15px] font-semibold text-slate-900 dark:text-white">Today is clear{firstName ? `, ${firstName}` : ''}</h3>
+                <p className="mt-1.5 max-w-sm text-sm leading-relaxed text-slate-500 dark:text-slate-400">
+                  You finished {doneToday} {doneToday === 1 ? 'task' : 'tasks'} today. Enjoy the rest of your day.
+                </p>
+                <button type="button" onClick={() => setFilter('upcoming')} className={cn(btnSecondary, 'mt-5')}>
+                  Plan ahead
+                </button>
+              </div>
+            ) : (
+              <EmptyState
+                icon={CalendarCheck}
+                title="Nothing due today"
+                body="Tasks due today appear here. Look under Upcoming for what is next."
+                action={<button type="button" onClick={() => startAdd(new Date())} className={btnPrimary}><Plus className="h-4 w-4" aria-hidden="true" /> Add task for today</button>}
+              />
+            )}
+          </Panel>
         ) : visible.length === 0 ? (
           <Panel>
             <EmptyState
               icon={ListChecks}
               title={q ? 'No tasks match your search' : personal.length === 0 ? 'No tasks yet' : filter === 'done' ? 'Nothing completed yet' : 'Nothing here'}
-              body={q ? 'Try a different word.' : personal.length === 0 ? (canManage ? 'Add your first task, or create one in the Android app. It will appear here instantly.' : 'Tasks you create in the TaskMate Android app appear here automatically.') : 'You are all caught up for this view.'}
-              action={canManage && personal.length === 0 ? addBtn : undefined}
+              body={q ? 'Try a different word.' : personal.length === 0 ? 'Add your first task, or create one in the Android app. It will appear here instantly.' : 'You are all caught up for this view.'}
+              action={personal.length === 0 ? addBtn : undefined}
             />
           </Panel>
         ) : (
@@ -319,7 +423,10 @@ const Tasks = () => {
                 <Panel>
                   <ul>
                     {s.items.map((t) => (
-                      <TaskRow key={t.id} task={t} groupName={groupName(t)} canManage={canManage} onOpen={() => setOpenId(t.id!)} onToggle={() => run(() => toggleTaskComplete(t.id!), 'Could not update the task')} />
+                      <TaskRow key={t.id} task={t} groupName={groupName(t)} onOpen={() => setOpenId(t.id!)} onToggle={() => {
+                        if (!t.isCompleted) markLessonLearned(user?.id ?? '', 'l09');
+                        void run(() => toggleTaskComplete(t.id!), 'Could not update the task');
+                      }} />
                     ))}
                   </ul>
                 </Panel>
@@ -331,17 +438,36 @@ const Tasks = () => {
 
       <TaskDetail
         task={opened}
-        canManage={canManage}
         onClose={() => setOpenId(null)}
         onEdit={(t) => { setOpenId(null); setDialog({ open: true, task: t }); }}
         onDelete={(t) => setConfirmDelete(t)}
         onToggleSubtask={(t, id) => run(() => updateTask(t.id!, { subtasks: t.subtasks!.map((s) => (s.id === id ? { ...s, completed: !s.completed } : s)) }), 'Could not update the subtask')}
-        onUpgrade={() => openGate({ kind: 'task', action: 'edit' })}
       />
 
-      {canManage && (
-        <TaskEditor open={dialog.open} task={dialog.task} nextColorIndex={personal.length % 12} onClose={() => setDialog({ open: false, task: null })} onSave={save} />
+      {popup && (
+        <QuickCreate
+          draft={popup.draft}
+          entry="timed"
+          calendars={[]}
+          taskLists={lists}
+          anchor={popup.anchor}
+          saving={popup.saving}
+          error={popup.error}
+          onChange={(patch) => setPopup((p) => (p ? { ...p, draft: { ...p.draft, ...patch } } : p))}
+          onSave={() => void savePopup()}
+          onMore={moreFromPopup}
+          onClose={() => setPopup(null)}
+          onEventTab={() => {
+            setPopup(null);
+            navigate('/calendar', { state: { create: 'event' } });
+          }}
+          onAppointment={() => {
+            setPopup(null);
+            navigate('/calendar', { state: { create: 'schedule' } });
+          }}
+        />
       )}
+      <TaskEditor open={dialog.open} task={dialog.task} nextColorIndex={personal.length % 12} defaultDue={dialog.dueDefault} seed={dialog.seed} isPro={entitlement.isPro} onClose={() => setDialog((d) => ({ ...d, open: false }))} onSave={save} />
 
       <AlertDialog open={!!confirmDelete} onOpenChange={(o) => !o && setConfirmDelete(null)}>
         <AlertDialogContent>

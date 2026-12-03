@@ -45,11 +45,15 @@ describe('deriveEntitlement', () => {
 });
 
 describe('decide: Free user', () => {
-  it('blocks every task mutation', () => {
-    for (const a of ['task.create', 'task.update', 'task.complete', 'task.delete', 'task.subtask'] as const) {
+  it('allows basic task and team actions on the web', () => {
+    for (const a of ['task.create', 'task.update', 'task.complete', 'task.delete', 'task.subtask', 'group.manage'] as const) {
+      expect(decide(a, free).allowed).toBe(true);
+    }
+  });
+  it('locks the paid fields: deadline, extra reminders and location reminders', () => {
+    for (const a of ['task.deadline', 'task.extraReminder', 'task.location'] as const) {
       const d = decide(a, free);
-      expect(d.allowed).toBe(false);
-      if (!d.allowed) expect(d.reason).toBe('pro-only');
+      expect(d).toMatchObject({ allowed: false, reason: 'pro-only', feature: a });
     }
   });
   it('allows note 1 and 2, blocks note 3', () => {
@@ -71,12 +75,12 @@ describe('decide: Free user', () => {
 
 describe('decide: Pro and unverified', () => {
   it('Pro can do everything regardless of usage', () => {
-    for (const a of ['task.create', 'task.update', 'task.complete', 'task.delete', 'task.subtask', 'note.create', 'milestone.create'] as const) {
+    for (const a of ['task.create', 'task.update', 'task.complete', 'task.delete', 'task.subtask', 'group.manage', 'task.deadline', 'task.extraReminder', 'task.location', 'note.create', 'milestone.create'] as const) {
       expect(decide(a, pro, { notes: 999, milestones: 999 }).allowed).toBe(true);
     }
   });
-  it('unverified blocks every write, including note/milestone creation', () => {
-    for (const a of ['task.create', 'note.create', 'milestone.create'] as const) {
+  it('unverified blocks every write, including task, team and note/milestone creation', () => {
+    for (const a of ['task.create', 'group.manage', 'task.deadline', 'note.create', 'milestone.create'] as const) {
       const d = decide(a, UNVERIFIED, { notes: 0, milestones: 0 });
       expect(d).toMatchObject({ allowed: false, reason: 'unverified' });
     }
