@@ -12,6 +12,7 @@ import {
   Moon,
   Settings as SettingsIcon,
   Sun,
+  CalendarDays,
   Target,
   Timer,
   Users,
@@ -31,6 +32,7 @@ import { cn } from '@/lib/utils';
 const NAV = [
   { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { to: '/tasks', label: 'Tasks', icon: CheckSquare },
+  { to: '/calendar', label: 'Calendar', icon: CalendarDays },
   { to: '/groups', label: 'Groups', icon: Users },
   { to: '/notes', label: 'Notes', icon: FileText },
   { to: '/milestones', label: 'Milestones', icon: Target },

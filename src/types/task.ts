@@ -27,6 +27,7 @@ export interface Task {
   title: string;
   description?: string;
   dueDate?: string; // ISO string
+  durationMinutes?: number; // length of the event on the calendar (default 30)
   reminder?: string; // ISO string
   reminderUtc?: string; // ISO string
   isCompleted?: boolean;

@@ -29,6 +29,7 @@ const Clock = lazy(() => import("./pages/Clock"));
 const AdminUsers = lazy(() => import("./pages/AdminUsers"));
 const Notes = lazy(() => import("./pages/Notes"));
 const Milestones = lazy(() => import("./pages/Milestones"));
+const CalendarPage = lazy(() => import("./pages/Calendar"));
 import NotFound from "./pages/NotFound";
 const ProjectListPage = lazy(() => import("./pages/ProjectListPage"));
 const ProjectDetailsPage = lazy(() => import("./pages/ProjectDetailsPage").then((m) => ({ default: m.ProjectDetailsPage })));
@@ -84,6 +85,9 @@ const AppContent = () => {
           } />
           <Route path="/notes/:noteId" element={
             <ProtectedRoute><Notes /></ProtectedRoute>
+          } />
+          <Route path="/calendar" element={
+            <ProtectedRoute><CalendarPage /></ProtectedRoute>
           } />
           <Route path="/milestones" element={
             <ProtectedRoute><Milestones /></ProtectedRoute>

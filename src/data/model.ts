@@ -90,7 +90,7 @@ export function taskToDoc(task: Partial<Task>): Raw {
     'title', 'description', 'dueDate', 'reminder', 'reminderUtc', 'isCompleted', 'categoryId',
     'recurrenceType', 'isRecurring', 'recurrenceFrequency', 'recurringPattern', 'lastCompleted', 'position',
     'colorIndex', 'focusTimerEnabled', 'focusDurationMinutes', 'focusTimerIsRunning', 'focusTimerStartTime', 'focusTimerRemainingSeconds', 'isPaused', 'isCompletedToday',
-    'lastCompletedDate', 'nextDueDate', 'completedCount',
+    'lastCompletedDate', 'nextDueDate', 'completedCount', 'durationMinutes',
   ] as const;
   for (const k of copy) {
     const v = (task as Raw)[k];
