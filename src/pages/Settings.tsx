@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import NotificationSettingsCard from '@/components/notifications/NotificationSettingsCard';
+import GoogleCalendarSyncCard from '@/components/calendar/GoogleCalendarSyncCard';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTheme } from '@/contexts/ThemeContext';
@@ -157,6 +158,8 @@ const Settings = () => {
         </Card>
 
         <NotificationSettingsCard />
+
+        <GoogleCalendarSyncCard />
 
         {/* Account Management Card */}
         <Card className="bg-[var(--bg-card)] border border-[var(--border-default)] rounded-[16px] overflow-hidden shadow-[var(--shadow-card)]">
