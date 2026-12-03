@@ -21,6 +21,14 @@ export interface SubTask {
   completed: boolean;
 }
 
+/** A named list of tasks (users/{uid}/task_lists). Tasks without a listId belong to the default list. */
+export interface TaskList {
+  id: string;
+  name: string;
+  order: number;
+  createdAt: string;
+}
+
 export interface Task {
   id?: string;
   userId?: string;
@@ -55,6 +63,10 @@ export interface Task {
   colorIndex?: number;
   repeat?: string;
   tags?: string[];
+  // Tasks mode: list membership (missing = the default list), star and deadline
+  listId?: string;
+  starred?: boolean;
+  deadline?: string; // ISO string
   isDeleted?: boolean;
   deletedAt?: string;
   // Focus timer fields

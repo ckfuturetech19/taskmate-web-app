@@ -15,6 +15,9 @@ const Contact = lazy(() => import('./pages/Contact'));
 const Privacy = lazy(() => import('./pages/Privacy'));
 const Terms = lazy(() => import('./pages/Terms'));
 const AppShell = lazy(() => import('./AppShell'));
+// Booking pages talk to Firestore, so they load on their own and never sit in the public bundle.
+const BookingPage = lazy(() => import('./pages/BookingPage'));
+const BookingCancelPage = lazy(() => import('./pages/BookingPage').then((m) => ({ default: m.BookingCancelPage })));
 
 const PUBLIC_PATHS = ['/', '/about', '/contact', '/privacy', '/terms'];
 
@@ -41,6 +44,8 @@ const App = () => (
           <Route path="/contact" element={<Contact />} />
           <Route path="/privacy" element={<Privacy />} />
           <Route path="/terms" element={<Terms />} />
+          <Route path="/book/cancel/:requestId" element={<BookingCancelPage />} />
+          <Route path="/book/:slug" element={<BookingPage />} />
           <Route path="/*" element={<AppShell />} />
         </Routes>
       </Suspense>
