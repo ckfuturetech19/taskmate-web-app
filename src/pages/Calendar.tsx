@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { CalendarDays, ChevronLeft, ChevronRight, Plus, RefreshCw } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, PanelLeft, Plus, RefreshCw } from 'lucide-react';
 import AppLayout from '@/components/app/AppLayout';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/contexts/AuthContext';
@@ -175,6 +175,7 @@ const CalendarPage = () => {
   const [refreshKey, setRefreshKey] = useState(0);
   const [showTasks, setShowTasks] = useState(true);
   const [showGoogle, setShowGoogle] = useState(true);
+  const [showPanel, setShowPanel] = useState(true);
   const autoSynced = useRef(false);
 
   useEffect(() => {
@@ -280,7 +281,7 @@ const CalendarPage = () => {
   return (
     <AppLayout title="Calendar" fullBleed>
     <div className="flex min-h-[calc(100vh-57px)]">
-      <aside className="hidden w-60 shrink-0 space-y-6 border-r border-slate-200 p-4 dark:border-white/10 lg:block">
+      <aside className={`${showPanel ? 'hidden w-60 md:block' : 'hidden'} shrink-0 space-y-6 border-r border-slate-200 p-4 dark:border-white/10`}>
         <Button className="w-full justify-start gap-2 rounded-full shadow-sm" onClick={() => openCreateAt(defaultStart(anchor))}>
           <Plus className="h-4 w-4" /> New event
         </Button>
@@ -299,6 +300,7 @@ const CalendarPage = () => {
       </aside>
       <div className="min-w-0 flex-1 space-y-4 p-4 sm:p-6">
       <div className="flex flex-wrap items-center gap-2">
+        <Button variant="ghost" size="icon" aria-label={showPanel ? 'Hide side panel' : 'Show side panel'} onClick={() => setShowPanel((v) => !v)}><PanelLeft className="h-5 w-5" /></Button>
         <Button variant="outline" size="sm" onClick={() => setAnchor(startOfDay(new Date()))}>Today</Button>
         <Button variant="ghost" size="icon" aria-label="Previous" onClick={() => setAnchor((a) => shiftAnchor(view, a, -1))}><ChevronLeft className="h-5 w-5" /></Button>
         <Button variant="ghost" size="icon" aria-label="Next" onClick={() => setAnchor((a) => shiftAnchor(view, a, 1))}><ChevronRight className="h-5 w-5" /></Button>
@@ -443,10 +445,16 @@ const CalendarPage = () => {
                           style={{ ...chipStyle(it), top: s.top, height: s.height, left: s.left, width: s.width }}
                           className={`absolute overflow-hidden rounded-md px-1.5 py-0.5 text-left text-xs ${chipClass(it)}`}
                         >
-                          <span className="block font-medium">{it.title}</span>
-                          {s.height > 34 && (
-                            <span className="block text-[10px] text-[var(--text-secondary)]">
-                              {it.start.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
+                          {s.height > 34 ? (
+                            <>
+                              <span className="block truncate font-medium">{it.title}</span>
+                              <span className="block truncate text-[10px] text-slate-600 dark:text-slate-300">
+                                {it.start.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
+                              </span>
+                            </>
+                          ) : (
+                            <span className="block truncate font-medium">
+                              {it.start.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })} {it.title}
                             </span>
                           )}
                         </button>
