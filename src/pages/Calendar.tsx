@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { CalendarDays, ChevronLeft, ChevronRight, Plus, RefreshCw } from 'lucide-react';
+import AppLayout from '@/components/app/AppLayout';
+import { Button } from '@/components/ui/button';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTaskData } from '@/hooks/useTaskData';
 import { db } from '@/lib/firebase';
@@ -22,6 +24,7 @@ import {
   minutesOfDay,
   shiftAnchor,
   startOfDay,
+  startOfMonth,
   visibleRange,
   type CalendarView,
 } from '@/lib/calendarUtils';
@@ -30,6 +33,7 @@ import type { Task } from '@/types/task';
 const HOUR_PX = 48;
 const SNAP_MINUTES = 15;
 const GOOGLE_COLOR = '#1a73e8';
+const TASK_COLOR = '#7a54b8';
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
 
@@ -107,14 +111,50 @@ function itemStyle(it: Item, day: Date, layout: { lane: number; lanes: number })
 }
 
 function chipClass(it: Item) {
-  return it.kind === 'google'
-    ? 'border-l-[3px] text-[var(--text-primary)]'
-    : `bg-[var(--accent)]/15 text-[var(--text-primary)] ${it.completed ? 'opacity-60 line-through' : ''}`;
+  return `border-l-[3px] text-slate-900 dark:text-white ${it.completed ? 'opacity-60 line-through' : ''}`;
 }
 
 function chipStyle(it: Item) {
-  return it.kind === 'google' ? { background: `${GOOGLE_COLOR}26`, borderLeftColor: GOOGLE_COLOR } : undefined;
+  const c = it.kind === 'google' ? GOOGLE_COLOR : TASK_COLOR;
+  return { background: `${c}2e`, borderLeftColor: c };
 }
+
+/** Small month picker in the left panel, like Google's. Clicking a day moves the main view to it. */
+const MiniMonth = ({ anchor, onPick }: { anchor: Date; onPick: (d: Date) => void }) => {
+  const [shown, setShown] = useState(() => startOfMonth(anchor));
+  useEffect(() => setShown(startOfMonth(anchor)), [anchor]);
+  const days = visibleRange('month', shown).days;
+  const today = new Date();
+  return (
+    <div>
+      <div className="mb-2 flex items-center justify-between text-sm font-medium text-slate-800 dark:text-slate-100">
+        <span>{shown.toLocaleString(undefined, { month: 'long', year: 'numeric' })}</span>
+        <div className="flex">
+          <button type="button" aria-label="Previous month" onClick={() => setShown(new Date(shown.getFullYear(), shown.getMonth() - 1, 1))} className="rounded p-1 hover:bg-slate-200 dark:hover:bg-white/10"><ChevronLeft className="h-4 w-4" /></button>
+          <button type="button" aria-label="Next month" onClick={() => setShown(new Date(shown.getFullYear(), shown.getMonth() + 1, 1))} className="rounded p-1 hover:bg-slate-200 dark:hover:bg-white/10"><ChevronRight className="h-4 w-4" /></button>
+        </div>
+      </div>
+      <div className="grid grid-cols-7 text-center text-[11px] text-slate-500">
+        {WEEKDAYS.map((w) => <div key={w} className="py-1">{w[0]}</div>)}
+        {days.map((d) => {
+          const inMonth = d.getMonth() === shown.getMonth();
+          const selected = isSameDay(d, anchor);
+          const isToday = isSameDay(d, today);
+          return (
+            <button
+              key={d.toISOString()}
+              type="button"
+              onClick={() => onPick(d)}
+              className={`m-px h-7 rounded-full text-xs ${selected ? 'bg-[#7a54b8] font-semibold text-white' : isToday ? 'font-semibold text-[#7a54b8]' : inMonth ? 'text-slate-800 hover:bg-slate-200 dark:text-slate-200 dark:hover:bg-white/10' : 'text-slate-400'}`}
+            >
+              {d.getDate()}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
 
 const CalendarPage = () => {
   const { user } = useAuth();
@@ -133,6 +173,8 @@ const CalendarPage = () => {
   const [notice, setNotice] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [showTasks, setShowTasks] = useState(true);
+  const [showGoogle, setShowGoogle] = useState(true);
   const autoSynced = useRef(false);
 
   useEffect(() => {
@@ -177,7 +219,10 @@ const CalendarPage = () => {
     if (status?.connected) void runSync(true);
   };
 
-  const items = useMemo(() => buildItems(tasks, googleEvents), [tasks, googleEvents]);
+  const items = useMemo(
+    () => buildItems(showTasks ? tasks : [], showGoogle ? googleEvents : []),
+    [tasks, googleEvents, showTasks, showGoogle],
+  );
   const itemsByDay = useMemo(
     () =>
       range.days.map((day) => {
@@ -233,46 +278,52 @@ const CalendarPage = () => {
   const connected = status?.connected === true;
 
   return (
-    <div className="mx-auto max-w-[1200px] space-y-5 p-4 sm:p-6">
-      <header className="flex flex-wrap items-center gap-3">
-        <div className="flex items-center gap-2">
-          <button type="button" onClick={() => setAnchor(startOfDay(new Date()))} className="rounded-[10px] border border-[var(--border-default)] px-3 py-1.5 text-sm font-medium text-[var(--text-primary)]">
-            Today
-          </button>
-          <button type="button" aria-label="Previous" onClick={() => setAnchor((a) => shiftAnchor(view, a, -1))} className="rounded-full p-2 text-[var(--text-primary)] hover:bg-[var(--bg-hover,rgba(127,127,127,0.12))]">
-            <ChevronLeft className="h-5 w-5" />
-          </button>
-          <button type="button" aria-label="Next" onClick={() => setAnchor((a) => shiftAnchor(view, a, 1))} className="rounded-full p-2 text-[var(--text-primary)] hover:bg-[var(--bg-hover,rgba(127,127,127,0.12))]">
-            <ChevronRight className="h-5 w-5" />
-          </button>
+    <AppLayout title="Calendar" fullBleed>
+    <div className="flex min-h-[calc(100vh-57px)]">
+      <aside className="hidden w-60 shrink-0 space-y-6 border-r border-slate-200 p-4 dark:border-white/10 lg:block">
+        <Button className="w-full justify-start gap-2 rounded-full shadow-sm" onClick={() => openCreateAt(defaultStart(anchor))}>
+          <Plus className="h-4 w-4" /> New event
+        </Button>
+        <MiniMonth anchor={anchor} onPick={(d) => setAnchor(startOfDay(d))} />
+        <div className="space-y-1">
+          <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">My calendars</p>
+          <label className="flex cursor-pointer items-center gap-2 py-1 text-sm text-slate-800 dark:text-slate-100">
+            <input type="checkbox" checked={showTasks} onChange={(e) => setShowTasks(e.target.checked)} className="h-4 w-4 accent-[#7a54b8]" />
+            <span className="h-3 w-3 rounded-sm" style={{ background: TASK_COLOR }} /> TaskMate tasks
+          </label>
+          <label className="flex cursor-pointer items-center gap-2 py-1 text-sm text-slate-800 dark:text-slate-100">
+            <input type="checkbox" checked={showGoogle} onChange={(e) => setShowGoogle(e.target.checked)} className="h-4 w-4 accent-[#1a73e8]" />
+            <span className="h-3 w-3 rounded-sm" style={{ background: GOOGLE_COLOR }} /> Google Calendar
+          </label>
         </div>
-        <h2 className="text-[20px] font-semibold text-[var(--text-primary)]">{formatRangeTitle(view, anchor)}</h2>
-        <div className="ml-auto flex flex-wrap items-center gap-2">
-          <div role="group" aria-label="Calendar view" className="inline-flex rounded-[10px] border border-[var(--border-default)] p-0.5">
-            {(['day', 'week', 'month'] as const).map((v) => (
-              <button
-                key={v}
-                type="button"
-                aria-pressed={view === v}
-                onClick={() => setView(v)}
-                className={`rounded-[8px] px-3 py-1.5 text-sm capitalize ${view === v ? 'bg-[var(--accent)] text-white' : 'text-[var(--text-secondary)]'}`}
-              >
-                {v}
-              </button>
-            ))}
-          </div>
-          {connected ? (
-            <button type="button" onClick={() => void runSync(false)} disabled={syncing} className="inline-flex items-center gap-1.5 rounded-[10px] border border-[var(--border-default)] px-3 py-1.5 text-sm text-[var(--text-primary)] disabled:opacity-60">
-              <RefreshCw className={`h-4 w-4 ${syncing ? 'animate-spin' : ''}`} /> {syncing ? 'Syncing…' : 'Sync'}
+      </aside>
+      <div className="min-w-0 flex-1 space-y-4 p-4 sm:p-6">
+      <div className="flex flex-wrap items-center gap-2">
+        <Button variant="outline" size="sm" onClick={() => setAnchor(startOfDay(new Date()))}>Today</Button>
+        <Button variant="ghost" size="icon" aria-label="Previous" onClick={() => setAnchor((a) => shiftAnchor(view, a, -1))}><ChevronLeft className="h-5 w-5" /></Button>
+        <Button variant="ghost" size="icon" aria-label="Next" onClick={() => setAnchor((a) => shiftAnchor(view, a, 1))}><ChevronRight className="h-5 w-5" /></Button>
+        <h2 className="min-w-0 flex-1 truncate text-[18px] font-semibold text-slate-900 dark:text-white">{formatRangeTitle(view, anchor)}</h2>
+        <div role="group" aria-label="Calendar view" className="inline-flex rounded-lg border border-slate-300 p-0.5 dark:border-white/15">
+          {(['day', 'week', 'month'] as const).map((v) => (
+            <button
+              key={v}
+              type="button"
+              aria-pressed={view === v}
+              onClick={() => setView(v)}
+              className={`rounded-md px-3 py-1 text-sm capitalize ${view === v ? 'bg-[#7a54b8] text-white' : 'text-slate-600 dark:text-slate-300'}`}
+            >
+              {v}
             </button>
-          ) : (
-            <Link to="/settings" className="text-sm text-[var(--accent)] underline">Connect Google Calendar</Link>
-          )}
-          <button type="button" onClick={() => openCreateAt(new Date(new Date().setMinutes(0, 0, 0) + 60 * 60_000))} className="inline-flex items-center gap-1.5 rounded-[10px] bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white">
-            <Plus className="h-4 w-4" /> New event
-          </button>
+          ))}
         </div>
-      </header>
+        {connected ? (
+          <Button variant="outline" size="sm" onClick={() => void runSync(false)} disabled={syncing}>
+            <RefreshCw className={`mr-1.5 h-4 w-4 ${syncing ? 'animate-spin' : ''}`} /> {syncing ? 'Syncing…' : 'Sync'}
+          </Button>
+        ) : (
+          <Link to="/settings" className="text-sm font-medium text-[#7a54b8] underline">Connect Google Calendar</Link>
+        )}
+      </div>
 
       {notice && <p role="status" className="text-sm text-[var(--text-secondary)]">{notice}</p>}
       {status?.lastSyncError && <p className="text-sm text-red-500">{status.lastSyncError}</p>}
@@ -421,8 +472,18 @@ const CalendarPage = () => {
         onDelete={handleDelete}
         onToggleComplete={handleToggle}
       />
+      </div>
     </div>
+    </AppLayout>
   );
 };
+
+/** Next whole hour on the anchor day, or the current hour when the anchor is today. */
+function defaultStart(anchor: Date): Date {
+  const now = new Date();
+  const base = isSameDay(anchor, now) ? now : new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate(), 9, 0);
+  base.setMinutes(0, 0, 0);
+  return isSameDay(anchor, now) ? new Date(base.getTime() + 3600_000) : base;
+}
 
 export default CalendarPage;
