@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Plus, X } from 'lucide-react';
+import { Lock, Plus, X } from 'lucide-react';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
-import { btnPrimary, btnSecondary, inputCls } from '@/components/app/kit';
+import { btnPrimary, btnSecondary, formatDue, inputCls } from '@/components/app/kit';
 import ReminderPermissionNotice from '@/components/notifications/ReminderPermissionNotice';
+import { LockedFieldDialog } from '@/components/premium/LockedFieldDialog';
+import type { PaidField } from '@/lib/paidFields';
+import type { TaskSeed } from '@/lib/taskDraft';
 import { useNotificationPermission } from '@/hooks/useNotificationPermission';
 import { cn } from '@/lib/utils';
 import type { PriorityLevel, RecurrenceType, SubTask, Task } from '@/types/task';
@@ -24,11 +27,36 @@ export const fromLocalInput = (v: string) => {
 const PRIORITIES: PriorityLevel[] = ['none', 'low', 'medium', 'high'];
 const REPEATS: Array<[RecurrenceType, string]> = [['none', 'Does not repeat'], ['daily', 'Every day'], ['weekly', 'Every week'], ['monthly', 'Every month'], ['yearly', 'Every year']];
 
+/** A paid field a Free user sees but cannot set: a dashed row with a Pro badge and a lock. Clicking it explains the field. */
+const LockedRow = ({ label, hint, onOpen }: { label: string; hint: string; onOpen: () => void }) => (
+  <div>
+    <span className="mb-1.5 block text-sm font-medium">{label}</span>
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-label={`${label}: part of Pro. Show details`}
+      className="flex h-10 w-full items-center justify-between gap-2 rounded-lg border border-dashed border-slate-300 px-3 text-left text-sm text-slate-500 hover:bg-slate-50 dark:border-white/15 dark:text-slate-400 dark:hover:bg-white/5"
+    >
+      <span className="truncate">{hint}</span>
+      <span className="flex shrink-0 items-center gap-1.5">
+        <span className="rounded bg-[#7a54b8]/10 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-[#6d48b8] dark:bg-[#b79cff]/15 dark:text-[#cdbbff]">PRO</span>
+        <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+      </span>
+    </button>
+  </div>
+);
+
 interface Props {
   open: boolean;
   task: Task | null;
   /** index used for the colour of new tasks (same rule as the mobile app: count % 12) */
   nextColorIndex: number;
+  /** When creating a task, the due date to start from (ISO), e.g. a day picked on the Upcoming week strip. */
+  defaultDue?: string;
+  /** A new task that starts from the Create popup: its title, notes, repeat and list. */
+  seed?: TaskSeed;
+  /** Pro unlocks the paid fields (deadline, and the reminder rows). Free users see them locked. */
+  isPro: boolean;
   onClose: () => void;
   onSave: (data: Partial<Task> & { title: string }) => Promise<void>;
 }
@@ -37,11 +65,13 @@ interface Props {
  * Lean create/edit panel. It only sends the fields it manages, so editing a task never wipes
  * things set on the phone (category, tags, group, colour, time window...).
  */
-const TaskEditor = ({ open, task, nextColorIndex, onClose, onSave }: Props) => {
+const TaskEditor = ({ open, task, nextColorIndex, defaultDue, seed, isPro, onClose, onSave }: Props) => {
   const perm = useNotificationPermission();
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [due, setDue] = useState('');
+  const [deadline, setDeadline] = useState('');
+  const [lockedField, setLockedField] = useState<PaidField | null>(null);
   const [reminder, setReminder] = useState('');
   const [priority, setPriority] = useState<PriorityLevel>('none');
   const [repeat, setRepeat] = useState<RecurrenceType>('none');
@@ -53,18 +83,21 @@ const TaskEditor = ({ open, task, nextColorIndex, onClose, onSave }: Props) => {
 
   useEffect(() => {
     if (!open) return;
-    setTitle(task?.title ?? '');
-    setDescription(task?.description ?? '');
-    setDue(toLocalInput(task?.dueDate));
+    setTitle(task?.title ?? seed?.title ?? '');
+    setDescription(task?.description ?? seed?.description ?? '');
+    // A new task starts from the day picked on the week strip (defaultDue); an edit starts from its own due date.
+    setDue(toLocalInput(task ? task.dueDate : defaultDue));
+    setDeadline(toLocalInput(task?.deadline));
+    setLockedField(null);
     setReminder(toLocalInput(task?.reminder));
     setPriority(task?.priorityLevel ?? 'none');
-    setRepeat((task?.recurrenceType as RecurrenceType) ?? 'none');
+    setRepeat((task?.recurrenceType as RecurrenceType) ?? seed?.repeat ?? 'none');
     setFocusMin(task?.focusTimerEnabled && task.focusDurationMinutes ? String(task.focusDurationMinutes) : '');
     setSubs(task?.subtasks ?? []);
     setNewSub('');
     setError('');
     setSaving(false);
-  }, [open, task]);
+  }, [open, task, defaultDue, seed]);
 
   const addSub = () => {
     const t = newSub.trim();
@@ -90,6 +123,8 @@ const TaskEditor = ({ open, task, nextColorIndex, onClose, onSave }: Props) => {
       title: title.trim(),
       description: description.trim() || undefined,
       dueDate: fromLocalInput(due) ?? (task?.dueDate ? (null as unknown as string) : undefined),
+      // A Free user's deadline is not sent at all, so saving never touches a deadline set on the phone.
+      ...(isPro ? { deadline: fromLocalInput(deadline) ?? (task?.deadline ? (null as unknown as string) : undefined) } : {}),
       reminder: rem ?? (task?.reminder ? (null as unknown as string) : undefined),
       reminderUtc: rem ?? (task?.reminderUtc ? (null as unknown as string) : undefined),
       priorityLevel: priority,
@@ -100,7 +135,10 @@ const TaskEditor = ({ open, task, nextColorIndex, onClose, onSave }: Props) => {
       focusTimerEnabled: mins > 0,
       focusDurationMinutes: mins > 0 ? mins : 25,
     };
-    if (!task) data.colorIndex = nextColorIndex;
+    if (!task) {
+      data.colorIndex = nextColorIndex;
+      if (seed?.listId) data.listId = seed.listId;
+    }
     try {
       await onSave(data);
     } catch (err) {
@@ -110,6 +148,7 @@ const TaskEditor = ({ open, task, nextColorIndex, onClose, onSave }: Props) => {
   };
 
   return (
+    <>
     <Sheet open={open} onOpenChange={(o) => !o && !saving && onClose()}>
       <SheetContent side="right" className="flex w-full flex-col gap-0 overflow-y-auto border-slate-200 bg-white p-0 dark:border-white/10 dark:bg-[#12121a] sm:max-w-[460px]">
         <form onSubmit={save} className="flex min-h-full flex-col" noValidate>
@@ -142,6 +181,16 @@ const TaskEditor = ({ open, task, nextColorIndex, onClose, onSave }: Props) => {
               </div>
             </div>
 
+            {isPro ? (
+              <div>
+                <label htmlFor="te-deadline" className="mb-1.5 block text-sm font-medium">Deadline <span className="font-normal text-slate-500">(optional)</span></label>
+                <input id="te-deadline" type="datetime-local" value={deadline} onChange={(e) => setDeadline(e.target.value)} className={inputCls} />
+              </div>
+            ) : (
+              // A deadline set on the phone shows here, read-only, so a Free user can see it without being able to change it.
+              <LockedRow label="Deadline" hint={task?.deadline ? `Set to ${formatDue(task.deadline)}` : 'Set a deadline'} onOpen={() => setLockedField('deadline')} />
+            )}
+
             <div>
               <span id="te-pri" className="mb-1.5 block text-sm font-medium">Priority</span>
               <div role="radiogroup" aria-labelledby="te-pri" className="flex gap-1.5">
@@ -169,6 +218,12 @@ const TaskEditor = ({ open, task, nextColorIndex, onClose, onSave }: Props) => {
                 className={cn(inputCls, 'disabled:opacity-50')}
               />
               <div className="mt-2"><ReminderPermissionNotice state={perm.state} browser={perm.browser} hasReminder={!!reminder} onAllow={() => void perm.request()} onRecheck={() => void perm.recheck()} /></div>
+              {!isPro && (
+                <div className="mt-3 space-y-5">
+                  <LockedRow label="More reminders" hint="Add more reminders" onOpen={() => setLockedField('extraReminder')} />
+                  <LockedRow label="Location reminders" hint="Remind me near a place" onOpen={() => setLockedField('location')} />
+                </div>
+              )}
             </div>
 
             <div>
@@ -206,6 +261,8 @@ const TaskEditor = ({ open, task, nextColorIndex, onClose, onSave }: Props) => {
         </form>
       </SheetContent>
     </Sheet>
+    <LockedFieldDialog field={lockedField} onClose={() => setLockedField(null)} />
+    </>
   );
 };
 

@@ -8,11 +8,13 @@ import {
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   sendPasswordResetEmail,
+  sendEmailVerification,
   updateProfile as firebaseUpdateProfile,
   signOut as firebaseSignOut,
 } from 'firebase/auth';
 import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
-import { setSessionHint } from '@/lib/sessionHint';
+import { markSignedOut, setSessionHint } from '@/lib/sessionHint';
+import { rememberProvider } from '@/lib/lastProvider';
 import { auth, db, googleProvider } from '@/lib/firebase';
 import { formatFirebaseError } from '@/lib/authErrors';
 import { fcmService } from '@/services/fcmService';
@@ -30,17 +32,25 @@ export interface User {
   isAdmin: boolean;
   proStartDate?: string;
   proEndDate?: string;
+  /** false while the account is still in onboarding. undefined on accounts created before onboarding existed (treated as finished). */
+  onboardingDone?: boolean;
+  onboardingStep?: string | null;
+  onboardingPath?: 'personal' | 'team' | null;
 }
 
 interface AuthContextType {
   user: User | null;
   loading: boolean;
+  /** True once the account's profile (including onboarding state) has been read, or the read gave up. */
+  profileReady: boolean;
   signInWithGoogle: () => Promise<void>;
   signInWithEmail: (email: string, password: string) => Promise<void>;
   signUpWithEmail: (email: string, password: string, name: string) => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
   signOut: () => Promise<void>;
   updateProfile: (data: { name?: string }) => Promise<void>;
+  /** Updates the signed-in user's known fields after the profile was saved elsewhere (onboarding uses this). */
+  patchUser: (patch: Partial<User>) => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -74,18 +84,51 @@ const buildAppUser = (
     isAdmin: overrides?.isAdmin ?? false,
     proStartDate: overrides?.proStartDate,
     proEndDate: overrides?.proEndDate,
+    onboardingDone: overrides?.onboardingDone,
+    onboardingStep: overrides?.onboardingStep ?? null,
+    onboardingPath: overrides?.onboardingPath ?? null,
   };
 };
+
+/** Every new account starts onboarding at its first step. */
+const NEW_ONBOARDING = { onboardingDone: false, onboardingStep: 'welcome', onboardingPath: null } as const;
+
+const onboardingFields = (data: Record<string, unknown>): Partial<User> => ({
+  onboardingDone: typeof data.onboardingDone === 'boolean' ? data.onboardingDone : undefined,
+  onboardingStep: typeof data.onboardingStep === 'string' ? data.onboardingStep : null,
+  onboardingPath: data.onboardingPath === 'personal' || data.onboardingPath === 'team' ? data.onboardingPath : null,
+});
+
+/** Rejects if the promise has not settled within `ms`, so a slow or offline read cannot hold the app. */
+const withTimeout = <T,>(promise: Promise<T>, ms: number): Promise<T> =>
+  new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('timeout')), ms);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
 
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const [profileReady, setProfileReady] = useState(false);
 
   useEffect(() => {
     // Handle Google redirect fallback result if popup was blocked
-    getRedirectResult(auth).catch((error) => {
-      console.error('Redirect sign-in error:', error);
-    });
+    getRedirectResult(auth)
+      .then((result) => {
+        if (result) rememberProvider('google');
+      })
+      .catch((error) => {
+        console.error('Redirect sign-in error:', error);
+      });
 
     // Clear any stale legacy JWT state so old interceptors/tokens don't linger
     // [LEGACY API - COMMENTED OUT FOR FIREBASE MIGRATION]
@@ -98,6 +141,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         setSessionHint(!!firebaseUser);
         if (!firebaseUser) {
           setUser(null);
+          setProfileReady(false);
           setLoading(false);
           return;
         }
@@ -106,11 +150,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         const baseUser = buildAppUser(firebaseUser);
         setUser(baseUser);
         setLoading(false);
+        setProfileReady(false);
 
-        // Best-effort sync with Firestore user_profiles
+        // Best-effort sync with Firestore user_profiles. A 4 second cap keeps a slow or offline read from holding the app.
         try {
           const userProfileRef = doc(db, 'user_profiles', firebaseUser.uid);
-          const profileSnap = await getDoc(userProfileRef);
+          const profileSnap = await withTimeout(getDoc(userProfileRef), 4000);
 
           if (profileSnap.exists()) {
             const data = profileSnap.data();
@@ -129,9 +174,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
                 isAdmin: Boolean(data.isAdmin),
                 proStartDate: data.proStartDate,
                 proEndDate: data.proEndDate,
+                ...onboardingFields(data),
               })
             );
           } else {
+            // First sign-in with this account: create its profile and start onboarding (no extra form).
+            setUser(buildAppUser(firebaseUser, { name: baseUser.name, displayName: baseUser.displayName, ...NEW_ONBOARDING }));
             await setDoc(
               userProfileRef,
               {
@@ -142,6 +190,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
                 photoURL: firebaseUser.photoURL || null,
                 isPro: false,
                 isAdmin: false,
+                ...NEW_ONBOARDING,
                 createdAt: serverTimestamp(),
                 updatedAt: serverTimestamp(),
               },
@@ -150,6 +199,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           }
         } catch (firestoreError) {
           console.warn('Firestore profile sync skipped:', firestoreError);
+        } finally {
+          setProfileReady(true);
         }
 
         // Best-effort FCM registration if notification permission is already granted
@@ -202,6 +253,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const signInWithGoogle = async () => {
     try {
       await signInWithPopup(auth, googleProvider);
+      rememberProvider('google');
 
       // [LEGACY API - COMMENTED OUT FOR FIREBASE MIGRATION]
       // const response = await api.post('/auth/google', { idToken });
@@ -229,6 +281,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const signInWithEmail = async (email: string, password: string) => {
     try {
       await signInWithEmailAndPassword(auth, email.trim(), password);
+      rememberProvider('password');
 
       // [LEGACY API - COMMENTED OUT FOR FIREBASE MIGRATION]
       // const response = await api.post('/auth/login', { email, password });
@@ -246,6 +299,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     try {
       const trimmedName = name.trim();
       const credential = await createUserWithEmailAndPassword(auth, email.trim(), password);
+      rememberProvider('password');
+      // Organization invitations need a verified address, so ask for verification now. Not awaited: sign-up never waits on email.
+      sendEmailVerification(credential.user).catch((err) => console.warn('Could not send the verification email:', err));
 
       if (credential.user && trimmedName) {
         await firebaseUpdateProfile(credential.user, { displayName: trimmedName });
@@ -261,6 +317,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
               photoURL: credential.user.photoURL || null,
               isPro: false,
               isAdmin: false,
+              ...NEW_ONBOARDING,
               createdAt: serverTimestamp(),
               updatedAt: serverTimestamp(),
             },
@@ -274,8 +331,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           buildAppUser(credential.user, {
             name: trimmedName,
             displayName: trimmedName,
+            ...NEW_ONBOARDING,
           })
         );
+        setProfileReady(true);
       }
 
       // [LEGACY API - COMMENTED OUT FOR FIREBASE MIGRATION]
@@ -323,6 +382,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   // };
 
   const signOut = async () => {
+    markSignedOut();
     try {
       if (user?.id) {
         // Push-token cleanup is best effort. It must never block signing out: when the
@@ -394,17 +454,23 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     }
   };
 
+  const patchUser = (patch: Partial<User>) => {
+    setUser((prev) => (prev ? { ...prev, ...patch } : prev));
+  };
+
   return (
     <AuthContext.Provider
       value={{
         user,
         loading,
+        profileReady,
         signInWithGoogle,
         signInWithEmail,
         signUpWithEmail,
         resetPassword,
         signOut,
         updateProfile,
+        patchUser,
       }}
     >
       {children}

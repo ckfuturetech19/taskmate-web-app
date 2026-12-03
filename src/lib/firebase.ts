@@ -1,6 +1,7 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider, connectAuthEmulator } from 'firebase/auth';
 import { getFirestore, connectFirestoreEmulator } from 'firebase/firestore';
+import { getStorage, connectStorageEmulator } from 'firebase/storage';
 import { getAnalytics, isSupported, Analytics } from 'firebase/analytics';
 import { firebaseConfig } from './firebase-config';
 
@@ -8,6 +9,7 @@ import { firebaseConfig } from './firebase-config';
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
+const storage = getStorage(app);
 
 // Local testing only (npm run dev:auth-emulator): point sign-in at the Firebase Auth emulator so auth flows
 // can be exercised with throwaway accounts, never touching the real project. Off unless explicitly enabled.
@@ -19,6 +21,11 @@ if (import.meta.env.VITE_USE_AUTH_EMULATOR === 'true') {
   }
   try {
     connectFirestoreEmulator(db, '127.0.0.1', 8085);
+  } catch {
+    /* already connected (HMR) */
+  }
+  try {
+    connectStorageEmulator(storage, '127.0.0.1', 9199);
   } catch {
     /* already connected (HMR) */
   }
@@ -49,5 +56,5 @@ const analyticsReady: Promise<Analytics | null> =
 
 export const getFirebaseAnalytics = () => analyticsReady;
 
-export { app, auth, db, googleProvider, analytics };
+export { app, auth, db, storage, googleProvider, analytics };
 export default app;

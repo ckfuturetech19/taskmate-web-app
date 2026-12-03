@@ -12,6 +12,7 @@
     "dev:auth-emulator": "vite --mode auth-emulator --port 5191",
     "test": "vitest run src/lib",
     "test:emu": "node scripts/emu-test.mjs",
+    "test:emu:hr-storage": "node scripts/emu-test.mjs hr-storage",
     "seed:emulator": "node scripts/seed-emulator.mjs"
   },
   "dependencies": {

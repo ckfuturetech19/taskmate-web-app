@@ -1,10 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Smartphone } from 'lucide-react';
 import { formatDue, parseCapture } from '@/lib/quickCapture';
 import { capturedToTask } from '@/lib/captureToTask';
 import { clearPendingCapture, readPendingCapture } from '@/lib/pendingCapture';
 import { useTaskContext } from '@/contexts/TaskContext';
-import { useEntitlement } from '@/contexts/EntitlementContext';
 import { useUpgradeGate } from '@/components/premium/UpgradeGate';
 import { useNotificationPermission } from '@/hooks/useNotificationPermission';
 import { Panel, btnPrimary, btnSecondary } from '@/components/app/kit';
@@ -12,13 +10,11 @@ import { toast } from '@/hooks/use-toast';
 
 /**
  * Offers the tasks a visitor typed into the landing-page demo, once they have an account.
- * Nothing is added without a click. On the Free plan tasks cannot be created on the web, so the
- * panel says where they can be added instead of silently dropping them.
+ * Nothing is added without a click.
  */
 const PendingCapturePanel = () => {
-  const { entitlement, loading } = useEntitlement();
   const { addTask, tasks } = useTaskContext();
-  const { gateFor, handleError } = useUpgradeGate();
+  const { handleError } = useUpgradeGate();
   const perm = useNotificationPermission();
   const [pending, setPending] = useState(() => readPendingCapture());
   const [busy, setBusy] = useState(false);
@@ -26,12 +22,11 @@ const PendingCapturePanel = () => {
   useEffect(() => { setPending(readPendingCapture()); }, []);
   const parsed = useMemo(() => (pending ? parseCapture(pending.text, new Date(pending.savedAt)) : []), [pending]);
 
-  if (!pending || parsed.length === 0 || loading) return null;
+  if (!pending || parsed.length === 0) return null;
 
   const dismiss = () => { clearPendingCapture(); setPending(null); };
 
   const add = async () => {
-    if (!entitlement.isPro) return gateFor('task.create', { reason: entitlement.isUnverified ? 'unverified' : 'pro-only' });
     setBusy(true);
     try {
       const allowReminder = perm.state === 'granted';
@@ -58,14 +53,8 @@ const PendingCapturePanel = () => {
             </li>
           ))}
         </ul>
-        {!entitlement.isPro && (
-          <p className="mt-3 flex items-start gap-2 text-[13px] leading-relaxed text-slate-500 dark:text-slate-400">
-            <Smartphone className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            On the Free plan, add these in the TaskMate Android app. Adding tasks on the web is part of Pro.
-          </p>
-        )}
         <div className="mt-3 flex gap-2">
-          <button type="button" className={btnPrimary} onClick={() => void add()} disabled={busy}>{entitlement.isPro ? (busy ? 'Adding…' : `Add ${parsed.length === 1 ? 'task' : `${parsed.length} tasks`}`) : 'About Pro'}</button>
+          <button type="button" className={btnPrimary} onClick={() => void add()} disabled={busy}>{busy ? 'Adding…' : `Add ${parsed.length === 1 ? 'task' : `${parsed.length} tasks`}`}</button>
           <button type="button" className={btnSecondary} onClick={dismiss} disabled={busy}>Dismiss</button>
         </div>
       </div>

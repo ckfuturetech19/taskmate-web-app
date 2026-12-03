@@ -2,34 +2,29 @@ import { createContext, useCallback, useContext, useMemo, useState, type ReactNo
 import { Check, Smartphone, WifiOff } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { EntitlementError, type RestrictedAction } from '@/lib/entitlements';
+import { FIELD_COPY, type PaidField } from '@/lib/paidFields';
 import { LINKS } from '@/components/landing/primitives';
 
 /* ---------------------------------------------------------------- requests */
 
 export type GateRequest =
-  | { kind: 'task'; action: 'create' | 'edit' | 'complete' | 'delete' | 'subtask' }
+  | { kind: 'field'; field: PaidField }
   | { kind: 'note-limit'; used: number; limit: number }
   | { kind: 'milestone-limit'; used: number; limit: number }
-  | { kind: 'group' }
   | { kind: 'unverified' }
   | { kind: 'feature'; name: string; description: string };
 
-const TASK_VERB: Record<string, string> = {
-  create: 'Creating tasks',
-  edit: 'Editing tasks',
-  complete: 'Completing tasks',
-  delete: 'Deleting tasks',
-  subtask: 'Managing subtasks',
+const FIELD_OF_ACTION: Partial<Record<RestrictedAction, PaidField>> = {
+  'task.deadline': 'deadline',
+  'task.extraReminder': 'extraReminder',
+  'task.location': 'location',
 };
 
 function requestFromAction(action: RestrictedAction): GateRequest | null {
-  if (action === 'task.create') return { kind: 'task', action: 'create' };
-  if (action === 'task.update') return { kind: 'task', action: 'edit' };
-  if (action === 'task.complete') return { kind: 'task', action: 'complete' };
-  if (action === 'task.delete') return { kind: 'task', action: 'delete' };
-  if (action === 'task.subtask') return { kind: 'task', action: 'subtask' };
-  return null;
+  const field = FIELD_OF_ACTION[action];
+  return field ? { kind: 'field', field } : null;
 }
+
 
 /* ------------------------------------------------------------------ content */
 
@@ -45,15 +40,10 @@ interface GateContent {
 
 function contentFor(req: GateRequest): GateContent {
   switch (req.kind) {
-    case 'task':
-      return {
-        eyebrow: 'Pro feature',
-        title: `${TASK_VERB[req.action]} on the web is part of Pro`,
-        body: 'Your tasks stay fully visible here, including everything you create on your phone. Managing them from the web is included with Pro.',
-        showBenefits: true,
-        mobileHint: 'You can keep creating and editing tasks in the TaskMate Android app on the Free plan.',
-        icon: 'pro',
-      };
+    case 'field': {
+      const copy = FIELD_COPY[req.field];
+      return { eyebrow: 'Pro feature', title: copy.title, body: copy.body, showBenefits: true, icon: 'pro' };
+    }
     case 'note-limit':
       return {
         eyebrow: 'Free plan limit',
@@ -72,15 +62,6 @@ function contentFor(req: GateRequest): GateContent {
         showBenefits: true,
         icon: 'pro',
       };
-    case 'group':
-      return {
-        eyebrow: 'Pro feature',
-        title: 'Managing groups on the web is part of Pro',
-        body: 'You can see your groups, members and shared tasks here. Creating or joining groups and changing shared tasks from the web is included with Pro.',
-        showBenefits: true,
-        mobileHint: 'You can keep creating and joining groups in the TaskMate Android app on the Free plan.',
-        icon: 'pro',
-      };
     case 'unverified':
       return {
         eyebrow: 'Subscription not verified',
@@ -96,7 +77,8 @@ function contentFor(req: GateRequest): GateContent {
 
 /** Matches the Free vs Pro comparison on the public pricing page. */
 const BENEFITS = [
-  'Create, edit, complete and delete tasks on the web',
+  'Deadlines on tasks',
+  'Extra and location reminders in the Android app',
   'Unlimited notes and milestones',
   'Unlimited AI Coach chats',
   'Premium themes, no ads in the Android app',
@@ -225,7 +207,6 @@ export const UpgradeGateProvider = ({ children }: { children: ReactNode }) => {
     if (d.reason === 'unverified') return setRequest({ kind: 'unverified' });
     if (action === 'note.create') return setRequest({ kind: 'note-limit', used: d.used ?? 0, limit: d.limit ?? 2 });
     if (action === 'milestone.create') return setRequest({ kind: 'milestone-limit', used: d.used ?? 0, limit: d.limit ?? 1 });
-    if (action === 'group.manage') return setRequest({ kind: 'group' });
     const r = requestFromAction(action);
     if (r) setRequest(r);
   }, []);

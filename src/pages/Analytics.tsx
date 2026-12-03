@@ -1,7 +1,9 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import AppLayout from '@/components/app/AppLayout';
 import { EmptyState, OfflineNotice, Panel, PanelHeader, SkeletonRows } from '@/components/app/kit';
+import { useAuth } from '@/contexts/AuthContext';
 import { useTaskContext } from '@/contexts/TaskContext';
+import { markLessonLearned } from '@/data/onboardingRepo';
 import { safeIsPast, safeIsToday, safeParseDate } from '@/lib/dateUtils';
 import { LineChart } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -13,6 +15,11 @@ import { cn } from '@/lib/utils';
 const Analytics = () => {
   const { getPersonalTasks, tasks, tasksLoading, tasksOffline } = useTaskContext();
   const personal = useMemo(() => getPersonalTasks(), [getPersonalTasks, tasks]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { user } = useAuth();
+  // Opening Insights ticks the "Look at your productivity" lesson.
+  useEffect(() => {
+    markLessonLearned(user?.id ?? '', 'l24');
+  }, [user?.id]);
 
   const d = useMemo(() => {
     const pending = personal.filter((t) => !t.isCompleted);

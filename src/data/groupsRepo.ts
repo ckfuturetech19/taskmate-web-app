@@ -37,6 +37,10 @@ export interface GroupDoc {
   ownerId: string;
   joinCode: string;
   createdAt: string;
+  /** Off until the owner turns it on (also for teams created before this field existed). */
+  inviteLinkEnabled: boolean;
+  /** Email addresses the owner has saved for the team. Nothing is emailed yet. */
+  invitedEmails: string[];
 }
 export interface MemberDoc { userId: string; role: 'OWNER' | 'MEMBER'; joinedAt: string; displayName: string }
 
@@ -50,6 +54,8 @@ export const groupFromDoc = (id: string, d: Raw): GroupDoc => ({
   ownerId: typeof d.ownerId === 'string' ? d.ownerId : '',
   joinCode: typeof d.joinCode === 'string' ? d.joinCode : typeof d.code === 'string' ? d.code : '',
   createdAt: toIso(d.createdAt) ?? new Date(0).toISOString(),
+  inviteLinkEnabled: d.inviteLinkEnabled === true,
+  invitedEmails: Array.isArray(d.invitedEmails) ? d.invitedEmails.filter((x): x is string => typeof x === 'string') : [],
 });
 
 const groupsCol = (c: DataContext) => collection(c.db, 'groups');
@@ -214,10 +220,32 @@ export async function deleteGroup(c: DataContext, groupId: string): Promise<void
   await deleteDoc(doc(groupsCol(c), groupId));
 }
 
+/** Owner turns the invite link on or off. */
+export async function setInviteLinkEnabled(c: DataContext, groupId: string, enabled: boolean): Promise<void> {
+  await requireAllowed(c, 'group.manage');
+  await updateDoc(doc(groupsCol(c), groupId), { inviteLinkEnabled: enabled, updatedAt: serverTimestamp() });
+}
+
+/** Owner makes a new invite code; the old code no longer matches the team. */
+export async function resetJoinCode(c: DataContext, groupId: string): Promise<string> {
+  await requireAllowed(c, 'group.manage');
+  const joinCode = newJoinCode();
+  await updateDoc(doc(groupsCol(c), groupId), { joinCode, updatedAt: serverTimestamp() });
+  return joinCode;
+}
+
+/** Owner saves the email invitations for the team. Nothing is emailed yet. */
+export async function saveEmailInvites(c: DataContext, groupId: string, emails: string[]): Promise<void> {
+  await requireAllowed(c, 'group.manage');
+  const clean = [...new Set(emails.map((e) => e.trim().toLowerCase()).filter(Boolean))].slice(0, 50);
+  await updateDoc(doc(groupsCol(c), groupId), { invitedEmails: clean, updatedAt: serverTimestamp() });
+}
+
 const PRIORITY_NAME = ['low', 'low', 'medium', 'high']; // the Android app maps none -> 'low'
 
 export async function createGroupTask(c: DataContext, groupId: string, input: Partial<Task> & { title: string }): Promise<string> {
   await requireAllowed(c, 'task.create');
+  if (input.deadline) await requireAllowed(c, 'task.deadline'); // a deadline is a Pro field
   const ref = doc(tasksCol(c, groupId));
   const base = taskToDoc(input);
   await setDoc(ref, {
@@ -241,6 +269,7 @@ export async function updateGroupTask(c: DataContext, groupId: string, taskId: s
   const completionOnly = keys.every((k) => ['isCompleted', 'lastCompletedDate', 'isCompletedToday'].includes(k));
   const subtaskOnly = keys.length === 1 && keys[0] === 'subtasks';
   await requireAllowed(c, completionOnly ? 'task.complete' : subtaskOnly ? 'task.subtask' : 'task.update');
+  if (updates.deadline !== undefined) await requireAllowed(c, 'task.deadline'); // only a write that carries a deadline value
   const base = taskToDoc(updates);
   if (base.priorityLevel !== undefined) base.priority = PRIORITY_NAME[base.priorityLevel as number] ?? 'low';
   await updateDoc(doc(tasksCol(c, groupId), taskId), { ...base, updatedAt: serverTimestamp() });

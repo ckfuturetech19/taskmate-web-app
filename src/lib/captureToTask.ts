@@ -38,6 +38,7 @@ export function capturedToTask(c: CapturedTask, opts: { allowReminder: boolean; 
     recurrenceFrequency: 1,
     colorIndex: opts.colorIndex ?? 0,
   };
+  if (c.labels.length) out.tags = c.labels;
   if (rem) {
     out.reminder = rem.toISOString();
     out.reminderUtc = rem.toISOString();

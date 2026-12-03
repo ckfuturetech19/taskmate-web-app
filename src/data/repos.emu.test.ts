@@ -54,14 +54,16 @@ d('Free / Pro enforcement (emulator, production rules)', () => {
       expect(got[0]).toMatchObject({ id: 'mobile1', title: 'Pay rent', priorityLevel: 'high' });
       expect(got[0].subtasks?.[0]).toMatchObject({ title: 'Transfer', completed: true });
     });
-    it('cannot create, edit, complete, delete or add subtasks', async () => {
+    it('can create, edit, complete, add subtasks and delete; a deadline is refused and the phone task is untouched', async () => {
       const c = ctxFor(FREE);
-      await expect(repos.createTask(c, { title: 'x' })).rejects.toBeInstanceOf(EntitlementError);
-      await expect(repos.updateTask(c, 'mobile1', { title: 'changed' })).rejects.toBeInstanceOf(EntitlementError);
-      await expect(repos.updateTask(c, 'mobile1', { isCompleted: true })).rejects.toBeInstanceOf(EntitlementError);
-      await expect(repos.updateTask(c, 'mobile1', { subtasks: [] })).rejects.toBeInstanceOf(EntitlementError);
-      await expect(repos.deleteTask(c, 'mobile1')).rejects.toBeInstanceOf(EntitlementError);
-      // and the mobile task is untouched
+      const id = await repos.createTask(c, { title: 'x' });
+      await repos.updateTask(c, id, { title: 'changed' });
+      await repos.updateTask(c, id, { isCompleted: true });
+      await repos.updateTask(c, id, { subtasks: [{ id: 'a', title: 'a', completed: false }] });
+      await repos.deleteTask(c, id);
+      await expect(repos.createTask(c, { title: 'y', deadline: '2026-12-20T09:00:00.000Z' })).rejects.toMatchObject({ decision: { feature: 'task.deadline', reason: 'pro-only' } });
+      await expect(repos.updateTask(c, 'mobile1', { deadline: '2026-12-20T09:00:00.000Z' })).rejects.toBeInstanceOf(EntitlementError);
+      // the phone task is untouched by the refused write
       const snap = await getDoc(doc(ctxFor(FREE).db, 'users', FREE, 'tasks', 'mobile1'));
       expect(snap.data()).toMatchObject({ title: 'Pay rent', isCompleted: false, isDeleted: false });
     });
@@ -177,9 +179,9 @@ d('Free / Pro enforcement (emulator, production rules)', () => {
       await assertFails(updateDoc(doc(db, 'users', FREE), { proEndDate: new Date('2999-01-01') }));
       await assertFails(setDoc(doc(db, 'users', 'brand-new'), { isPro: true }));
     });
-    it('manipulated local state does not help: entitlement is re-read from the server', async () => {
+    it('manipulated local state does not help: a Pro-only field is refused because the user doc says Free', async () => {
       // Even if app state says Pro, the data layer reads users/{uid}; the user doc says Free.
-      await expect(repos.createTask(ctxFor(FREE), { title: 'sneaky' })).rejects.toBeInstanceOf(EntitlementError);
+      await expect(repos.createTask(ctxFor(FREE), { title: 'sneaky', deadline: '2026-12-20T09:00:00.000Z' })).rejects.toBeInstanceOf(EntitlementError);
     });
     it("one user cannot read or write another user's data", async () => {
       const other = ctxFor(PRO).db as never;

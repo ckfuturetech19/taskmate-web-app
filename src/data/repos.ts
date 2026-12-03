@@ -21,6 +21,7 @@ import {
   serverTimestamp,
   updateDoc,
   where,
+  writeBatch,
   type Unsubscribe,
 } from 'firebase/firestore';
 import type { Task } from '@/types/task';
@@ -74,6 +75,8 @@ export function subscribeTasks(
 
 export async function createTask(c: DataContext, input: Partial<Task> & { title: string }): Promise<string> {
   await requireAllowed(c, 'task.create');
+  // A deadline is a Pro field. A task created without one is open to every plan.
+  if (input.deadline) await requireAllowed(c, 'task.deadline');
   const ref = await addDoc(tasksCol(c), {
     ...taskToDoc(input),
     userId: c.uid,
@@ -90,6 +93,9 @@ export async function updateTask(c: DataContext, id: string, updates: Partial<Ta
   const completionOnly = Object.keys(updates).every((k) => ['isCompleted', 'lastCompletedDate', 'isCompletedToday'].includes(k));
   const subtaskOnly = Object.keys(updates).length === 1 && 'subtasks' in updates;
   await requireAllowed(c, completionOnly ? 'task.complete' : subtaskOnly ? 'task.subtask' : 'task.update');
+  // Only a write that carries a deadline value (set or cleared) needs Pro. Edits that leave it out pass,
+  // so a Free user can still edit a task whose deadline was set on the phone.
+  if (updates.deadline !== undefined) await requireAllowed(c, 'task.deadline');
   await updateDoc(doc(tasksCol(c), id), { ...taskToDoc(updates), updatedAt: serverTimestamp() });
 }
 
@@ -97,6 +103,19 @@ export async function updateTask(c: DataContext, id: string, updates: Partial<Ta
 export async function deleteTask(c: DataContext, id: string): Promise<void> {
   await requireAllowed(c, 'task.delete');
   await updateDoc(doc(tasksCol(c), id), { isDeleted: true, deletedAt: serverTimestamp(), updatedAt: serverTimestamp() });
+}
+
+/** Soft delete many tasks: one entitlement check, then batches of up to 400 writes. */
+export async function deleteTasks(c: DataContext, ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  await requireAllowed(c, 'task.delete');
+  for (let i = 0; i < ids.length; i += 400) {
+    const batch = writeBatch(c.db);
+    for (const id of ids.slice(i, i + 400)) {
+      batch.update(doc(tasksCol(c), id), { isDeleted: true, deletedAt: serverTimestamp(), updatedAt: serverTimestamp() });
+    }
+    await batch.commit();
+  }
 }
 
 /* ------------------------------------------------------------------ notes */
