@@ -6,10 +6,27 @@ import { useAuth } from '@/contexts/AuthContext';
 const CALENDAR_SCOPE = 'https://www.googleapis.com/auth/calendar.events';
 const GIS_SRC = 'https://accounts.google.com/gsi/client';
 
+/** Countries whose public holidays are mirrored. "none" turns them off. Codes must match the server's list. */
+const HOLIDAY_COUNTRIES: Array<{ code: string; label: string }> = [
+  { code: 'IN', label: 'India' },
+  { code: 'US', label: 'United States' },
+  { code: 'GB', label: 'United Kingdom' },
+  { code: 'AU', label: 'Australia' },
+  { code: 'CA', label: 'Canada' },
+  { code: 'none', label: 'Off' },
+];
+
+/** The browser's region when we have holidays for it, otherwise India. */
+function defaultHolidayCountry(): string {
+  const region = navigator.language?.split('-')[1]?.toUpperCase() ?? '';
+  return HOLIDAY_COUNTRIES.some((c) => c.code === region) ? region : 'IN';
+}
+
 interface SyncStatus {
   connected: boolean;
   lastSyncedAt?: string;
   lastSyncError?: string | null;
+  holidayCountry?: string | null;
 }
 
 interface CodeResponse {
@@ -110,6 +127,11 @@ const GoogleCalendarSyncCard = () => {
   const [status, setStatus] = useState<SyncStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [holidayCountry, setHolidayCountry] = useState<string>(defaultHolidayCountry);
+
+  useEffect(() => {
+    if (status?.holidayCountry) setHolidayCountry(status.holidayCountry);
+  }, [status?.holidayCountry]);
 
   useEffect(() => {
     if (!uid) return;
@@ -148,15 +170,23 @@ const GoogleCalendarSyncCard = () => {
       if (!clientId) throw new Error('Google Calendar is not configured for this site yet.');
       const code = await requestCalendarCode(clientId);
       await callFunction('connectGoogleCalendar', { serverAuthCode: code, redirectUri: 'postmessage' });
-      await callFunction('syncGoogleCalendar');
+      await callFunction('syncGoogleCalendar', { holidayCountry });
       return 'Google Calendar connected.';
     });
 
   const syncNow = () =>
     run(async () => {
-      const r = await callFunction<{ pushed: number; pulled: number; hasMore: boolean }>('syncGoogleCalendar');
+      const r = await callFunction<{ pushed: number; pulled: number; hasMore: boolean }>('syncGoogleCalendar', { holidayCountry });
       return r.hasMore ? 'Synced part of your tasks. Run sync again to finish.' : 'Google Calendar synced.';
     });
+
+  const changeHolidays = (code: string) => {
+    setHolidayCountry(code);
+    void run(async () => {
+      await callFunction('syncGoogleCalendar', { holidayCountry: code });
+      return code === 'none' ? 'Public holidays are off.' : 'Public holidays updated.';
+    });
+  };
 
   const disconnect = () => {
     if (!window.confirm('Disconnect Google Calendar? TaskMate stops syncing and removes the Google events it mirrored. Your tasks and Google events are kept.')) return;
@@ -185,7 +215,7 @@ const GoogleCalendarSyncCard = () => {
         <div className="flex flex-wrap gap-3">
           {connected ? (
             <>
-              <button type="button" onClick={syncNow} disabled={busy} className="px-4 py-2 rounded-[10px] bg-[var(--accent)] text-white text-[14px] font-medium disabled:opacity-60">
+              <button type="button" onClick={syncNow} disabled={busy} className="px-4 py-2 rounded-[10px] bg-[var(--brand-gradient)] text-white text-[14px] font-medium disabled:opacity-60">
                 {busy ? 'Working…' : 'Sync now'}
               </button>
               <button type="button" onClick={disconnect} disabled={busy} className="px-4 py-2 rounded-[10px] border border-[var(--border-default)] text-[14px] text-[var(--text-primary)] disabled:opacity-60">
@@ -193,11 +223,26 @@ const GoogleCalendarSyncCard = () => {
               </button>
             </>
           ) : (
-            <button type="button" onClick={connect} disabled={busy || status === null} className="px-4 py-2 rounded-[10px] bg-[var(--accent)] text-white text-[14px] font-medium disabled:opacity-60">
+            <button type="button" onClick={connect} disabled={busy || status === null} className="px-4 py-2 rounded-[10px] bg-[var(--brand-gradient)] text-white text-[14px] font-medium disabled:opacity-60">
               {busy ? 'Connecting…' : 'Connect Google Calendar'}
             </button>
           )}
         </div>
+        {connected && (
+          <label className="flex flex-wrap items-center gap-3 text-[14px] text-[var(--text-primary)]">
+            <span>Public holidays</span>
+            <select
+              value={holidayCountry}
+              onChange={(e) => changeHolidays(e.target.value)}
+              disabled={busy}
+              className="px-3 py-2 rounded-[10px] border border-[var(--border-default)] bg-[var(--bg-card)] text-[14px] text-[var(--text-primary)] disabled:opacity-60"
+            >
+              {HOLIDAY_COUNTRIES.map((c) => (
+                <option key={c.code} value={c.code}>{c.label}</option>
+              ))}
+            </select>
+          </label>
+        )}
       </CardContent>
     </Card>
   );

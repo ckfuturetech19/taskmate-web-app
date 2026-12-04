@@ -18,6 +18,8 @@ export interface GoogleMirrorEvent {
   endMs: number;
   allDay: boolean;
   htmlLink: string | null;
+  /** True for a public holiday from Google's holiday calendar (synced by the server), false for a user's own Google event. */
+  holiday?: boolean;
 }
 
 /** Stale threshold for automatic sync when the calendar opens (matches the Flutter app). */
@@ -53,6 +55,7 @@ export async function fetchGoogleEvents(uid: string, start: Date, end: Date): Pr
       endMs: Number(x.endMs ?? startMs + 30 * 60 * 1000),
       allDay: x.allDay === true,
       htmlLink: (x.htmlLink as string | null) ?? null,
+      holiday: x.source === 'holiday',
     };
   });
 }

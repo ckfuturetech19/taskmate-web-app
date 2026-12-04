@@ -6,6 +6,7 @@ import { draftSpan } from './calendarDraft';
 import { DEFAULT_EVENT_MINUTES, addDays, startOfDay } from './calendarUtils';
 
 export const GOOGLE_COLOR = '#1a73e8';
+export const HOLIDAY_COLOR = '#0F9D58';
 export const TASK_COLOR = '#7B2FBE';
 export const DEFAULT_EVENT_COLOR = '#7B2FBE';
 
@@ -73,7 +74,7 @@ export function buildItems(
       allDay: g.allDay,
       completed: false,
       declined: false,
-      color: GOOGLE_COLOR,
+      color: g.holiday ? HOLIDAY_COLOR : GOOGLE_COLOR,
       google: g,
     });
   }
