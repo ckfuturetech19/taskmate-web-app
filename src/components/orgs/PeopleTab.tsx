@@ -11,7 +11,7 @@ import { Avatar, Failed, LoadingRows, RoleBadge, label as labelCls, select } fro
 import { friendly, shortDate } from './format';
 
 type Changeable = Exclude<o.OrgRole, 'owner'>;
-const ROLE_ORDER: Record<o.OrgRole, number> = { owner: 0, admin: 1, manager: 2, member: 3, guest: 4 };
+const ROLE_ORDER: Record<o.OrgRole, number> = { owner: 0, admin: 1, hr: 2, manager: 3, member: 4, guest: 5 };
 const CODE_DAYS = [1, 7, 30] as const;
 
 /**

@@ -49,7 +49,7 @@ import { toIso } from './model';
 
 /* ----------------------------------------------------------------- types */
 
-export const ORG_ROLES = ['owner', 'admin', 'manager', 'member', 'guest'] as const;
+export const ORG_ROLES = ['owner', 'admin', 'hr', 'manager', 'member', 'guest'] as const;
 export type OrgRole = (typeof ORG_ROLES)[number];
 export const PROJECT_STATUSES = ['planned', 'active', 'on_hold', 'completed', 'archived'] as const;
 export type ProjectStatus = (typeof PROJECT_STATUSES)[number];

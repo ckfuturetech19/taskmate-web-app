@@ -12,6 +12,7 @@ export const cardTitle = 'text-[15px] font-semibold text-slate-900 dark:text-whi
 const ROLE_TONE: Record<OrgRole, string> = {
   owner: 'bg-[#7a54b8]/15 text-[#5b3a94] dark:text-[#c4a6ee]',
   admin: 'bg-indigo-50 text-indigo-700 dark:bg-indigo-400/10 dark:text-indigo-300',
+  hr: 'bg-violet-50 text-violet-700 dark:bg-violet-400/10 dark:text-violet-300',
   manager: 'bg-sky-50 text-sky-700 dark:bg-sky-400/10 dark:text-sky-300',
   member: 'bg-slate-100 text-slate-700 dark:bg-white/10 dark:text-slate-200',
   guest: 'bg-amber-50 text-amber-800 dark:bg-amber-400/10 dark:text-amber-300',

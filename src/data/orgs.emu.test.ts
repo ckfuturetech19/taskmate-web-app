@@ -245,6 +245,34 @@ d('Organizations: backend rules', () => {
     });
   });
 
+  describe('the HR role', () => {
+    const HR = 'u-hr';
+    beforeEach(async () => {
+      await raw(async (db) => setDoc(doc(db, `organizations/o1/members/${HR}`), { userId: HR, orgId: 'o1', role: 'hr', displayName: 'Hana', joinedAt: new Date('2026-11-02') }));
+    });
+
+    it('is staff: sees every project, the organization and its people', async () => {
+      await assertSucceeds(getDoc(doc(as(HR), 'organizations/o1/projects/p2')));
+      await assertSucceeds(getDoc(doc(as(HR), 'organizations/o1')));
+      await assertSucceeds(getDocs(collection(as(HR), `organizations/o1/members`)));
+    });
+
+    it('the owner and an admin hand out the HR role', async () => {
+      await assertSucceeds(updateDoc(doc(as(OWNER), `organizations/o1/members/${MEM}`), { role: 'hr' }));
+      await assertSucceeds(updateDoc(doc(as(ADMIN), `organizations/o1/members/${GUEST}`), { role: 'hr' }));
+    });
+
+    it('HR cannot change roles, remove people, or change the organization', async () => {
+      await assertFails(updateDoc(doc(as(HR), `organizations/o1/members/${MEM}`), { role: 'guest' }));
+      await assertFails(deleteDoc(doc(as(HR), `organizations/o1/members/${GUEST}`)));
+      await assertFails(updateDoc(doc(as(HR), 'organizations/o1'), { name: 'Renamed' }));
+    });
+
+    it('HR does not manage leave types, which stay with owners and admins', async () => {
+      await assertFails(setDoc(doc(as(HR), 'organizations/o1/leaveTypes/lt-hr'), { name: 'Sick', active: true }));
+    });
+  });
+
   describe('removing members', () => {
     it('a member leaves on their own', async () => {
       await assertSucceeds(deleteDoc(doc(as(MEM), `organizations/o1/members/${MEM}`)));
