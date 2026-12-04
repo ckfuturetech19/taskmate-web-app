@@ -3,7 +3,10 @@ import {
   addDays,
   assignableRoles,
   canChangeRoleOf,
+  canCreateProject,
+  canManageOrg,
   canEditProjectTasks,
+  isStaff,
   canManageProject,
   canRemoveMember,
   canSeeProject,
@@ -32,8 +35,8 @@ import {
 
 describe('role matrix (mirrors the Firestore rules)', () => {
   it('owners hand out admin, manager, member and guest; admins hand out manager, member and guest', () => {
-    expect(assignableRoles('owner')).toEqual(['admin', 'manager', 'member', 'guest']);
-    expect(assignableRoles('admin')).toEqual(['manager', 'member', 'guest']);
+    expect(assignableRoles('owner')).toEqual(['admin', 'hr', 'manager', 'member', 'guest']);
+    expect(assignableRoles('admin')).toEqual(['hr', 'manager', 'member', 'guest']);
     expect(assignableRoles('manager')).toEqual([]);
     expect(assignableRoles('guest')).toEqual([]);
     expect(assignableRoles(null)).toEqual([]);
@@ -55,6 +58,16 @@ describe('role matrix (mirrors the Firestore rules)', () => {
     expect(canRemoveMember('admin', 'manager', false)).toBe(true);
     expect(canRemoveMember('admin', 'owner', false)).toBe(false);
     expect(canRemoveMember('manager', 'member', false)).toBe(false);
+  });
+
+  it('HR is staff who sees reports, but manages neither the organization nor projects; admins hand it out', () => {
+    expect(isStaff('hr')).toBe(true);
+    expect(canSeeReports('hr')).toBe(true);
+    expect(canManageOrg('hr')).toBe(false);
+    expect(canCreateProject('hr')).toBe(false);
+    expect(canChangeRoleOf('admin', 'hr')).toBe(true);
+    expect(canChangeRoleOf('hr', 'member')).toBe(false);
+    expect(canRemoveMember('admin', 'hr', false)).toBe(true);
   });
 
   it('staff see every project; guests see only the projects they are in or whose team they are in', () => {

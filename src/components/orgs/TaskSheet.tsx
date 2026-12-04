@@ -6,10 +6,11 @@ import * as o from '@/data/orgsRepo';
 import { storage } from '@/lib/firebase';
 import { ATTACHMENT_TYPES, attachmentProblem, formatFileSize } from '@/lib/orgFiles';
 import { cn } from '@/lib/utils';
-import { useActiveTimer, useDataContext, useTaskDetails, useTeams } from '@/hooks/useOrgs';
+import { useActiveTimer, useDataContext, useMyEntries, useTaskDetails, useTeams } from '@/hooks/useOrgs';
 import {
   PRIORITY_LABEL,
   STATUS_LABEL,
+  addDays,
   canEditProjectTasks,
   canManageProject,
   formatClock,
@@ -26,6 +27,7 @@ import { Avatar, Field, PriorityBadge, select, StatusBadge } from './shared';
 import { friendly, shortDate } from './format';
 import { useNow } from './useNow';
 import { repeatSummary, type RepeatFrequency } from '@/lib/orgRecurrence';
+import { dayTotals, entryOvertime, overtimeDecision } from '@/lib/orgTime';
 
 interface Props {
   task: o.OrgTask | null;
@@ -50,7 +52,7 @@ export default function TaskSheet({ task, project, tasks, sections, onClose }: P
 }
 
 function TaskBody({ task, project, tasks, sections, onDeleted }: Omit<Props, 'onClose'> & { task: o.OrgTask; onDeleted: () => void }) {
-  const { orgId, role, uid, staff, members, memberName, timeTrackingOn } = useOrg();
+  const { orgId, role, uid, staff, members, memberName, timeTrackingOn, policy } = useOrg();
   const c = useDataContext();
   const manages = canManageProject(role, project, uid);
   const assignee = task.assigneeIds.includes(uid);
@@ -60,6 +62,13 @@ function TaskBody({ task, project, tasks, sections, onDeleted }: Omit<Props, 'on
   const details = useTaskDetails(orgId, task.projectId, task.id, !manages);
   const timer = useActiveTimer();
   const now = useNow(timer ? 1000 : 0);
+  // Your entries for the last 31 days: today's total sets the standard-day and overtime rules for a new timer, and a
+  // manual entry on any of those days uses that day's total.
+  const today = ymd(new Date(now));
+  const myEntries = useMyEntries(orgId, addDays(today, -31), today, timeTrackingOn && canMove);
+  const dayMinutesOn = (day: string) => myEntries.data.filter((e) => e.date === day).reduce((sum, e) => sum + e.minutes, 0);
+  const todayTotals = dayTotals(dayMinutesOn(today), policy);
+  const startDecision = overtimeDecision({ dayMinutes: todayTotals.tracked, role, policy });
   const teams = useTeams(orgId).data;
   const projectTeamName = teams.find((t) => t.id === project.teamId)?.name ?? null;
 
@@ -353,9 +362,24 @@ function TaskBody({ task, project, tasks, sections, onDeleted }: Omit<Props, 'on
               ) : runningElsewhere ? (
                 <p className="text-[13px] text-slate-600 dark:text-slate-300">You have a timer running on another task ({minutesSince(runningElsewhere.startedAt, now)} min so far). Stop it first.</p>
               ) : (
-                <button type="button" disabled={busy} onClick={() => run('Could not start the timer', () => o.startTimer(c!, orgId, task.projectId, task.id))} className={btnSecondary}><Play className="h-4 w-4" aria-hidden="true" />Start timer</button>
+                <div className="space-y-2">
+                  <p className="text-[12px] text-slate-500 dark:text-slate-400">
+                    {formatMinutes(todayTotals.tracked)} today · {formatMinutes(todayTotals.remaining)} left in your {formatMinutes(policy.standardDayMinutes)} day{todayTotals.overtime > 0 ? ` · ${formatMinutes(todayTotals.overtime)} overtime` : ''}
+                  </p>
+                  {startDecision.ok === false && <p className="text-[13px] text-amber-700 dark:text-amber-300">{startDecision.reason}</p>}
+                  <button
+                    type="button"
+                    disabled={busy || startDecision.ok === false}
+                    onClick={() => run('Could not start the timer', () => o.startTimer(c!, orgId, task.projectId, task.id, { date: today, overtime: startDecision.ok === true && startDecision.overtime }))}
+                    className={btnSecondary}
+                  ><Play className="h-4 w-4" aria-hidden="true" />Start timer</button>
+                </div>
               )}
-              <ManualTime disabled={busy} onAdd={(minutes, date, note) => run('Could not add the time', () => o.addManualTime(c!, orgId, task.projectId, task.id, { minutes, date, note }))} />
+              <ManualTime disabled={busy} onAdd={(minutes, date, note) => run('Could not add the time', async () => {
+                const decision = entryOvertime({ priorMinutes: dayMinutesOn(date), entryMinutes: minutes, role, policy });
+                if (decision.ok === false) throw new Error(decision.reason);
+                await o.addManualTime(c!, orgId, task.projectId, task.id, { minutes, date, note, overtime: decision.overtime });
+              })} />
             </div>
           ) : (
             <p className="text-sm text-slate-500">Only people assigned to this task can track time on it.</p>

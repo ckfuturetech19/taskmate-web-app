@@ -6,6 +6,11 @@ export interface FAQItem {
 /** Single source of truth: rendered on the landing page and emitted as FAQPage structured data. */
 export const faqs: FAQItem[] = [
   {
+    question: 'Can a team or company use TaskMate?',
+    answer:
+      'Yes. Sign in and create an organization. You can add people with a join code, group work into projects with an hour budget, and record time by the day. Chat rooms cover each project, the whole organization and leadership. Owners and admins decide which roles may record overtime.',
+  },
+  {
     question: 'Is TaskMate free?',
     answer:
       'Yes. You can use TaskMate for free on Android, on the web and on Windows. Free accounts have limits (for example 1 life milestone and 2 notes) and see ads in the Android app. TaskMate Pro removes the limits.',

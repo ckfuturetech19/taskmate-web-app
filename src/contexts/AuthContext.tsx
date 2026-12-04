@@ -17,6 +17,7 @@ import { markSignedOut, setSessionHint } from '@/lib/sessionHint';
 import { rememberProvider } from '@/lib/lastProvider';
 import { auth, db, googleProvider } from '@/lib/firebase';
 import { formatFirebaseError } from '@/lib/authErrors';
+import { ensureUserDoc } from '@/data/userDoc';
 import { fcmService } from '@/services/fcmService';
 // [LEGACY API - COMMENTED OUT FOR FIREBASE MIGRATION]
 // import api from '@/services/apiService';
@@ -36,6 +37,11 @@ export interface User {
   onboardingDone?: boolean;
   onboardingStep?: string | null;
   onboardingPath?: 'personal' | 'team' | null;
+  /**
+   * The terms the person accepted, as recorded by the server. Null: nothing recorded, so the acceptance gate asks.
+   * Undefined: not known yet, because the profile has not been read; the gate does not block then.
+   */
+  legal?: { termsVersion?: string; privacyVersion?: string } | null;
 }
 
 interface AuthContextType {
@@ -87,6 +93,8 @@ const buildAppUser = (
     onboardingDone: overrides?.onboardingDone,
     onboardingStep: overrides?.onboardingStep ?? null,
     onboardingPath: overrides?.onboardingPath ?? null,
+    // undefined = not known yet (or the profile could not be read); the acceptance gate does not block on that.
+    legal: overrides?.legal,
   };
 };
 
@@ -98,6 +106,18 @@ const onboardingFields = (data: Record<string, unknown>): Partial<User> => ({
   onboardingStep: typeof data.onboardingStep === 'string' ? data.onboardingStep : null,
   onboardingPath: data.onboardingPath === 'personal' || data.onboardingPath === 'team' ? data.onboardingPath : null,
 });
+
+/** The record of the terms the person accepted (written by acceptLegalTerms on the server). */
+const legalFields = (data: Record<string, unknown>): Partial<User> => {
+  const legal = data.legal as { termsVersion?: unknown; privacyVersion?: unknown } | null | undefined;
+  if (!legal || typeof legal !== 'object') return { legal: null };
+  return {
+    legal: {
+      termsVersion: typeof legal.termsVersion === 'string' ? legal.termsVersion : undefined,
+      privacyVersion: typeof legal.privacyVersion === 'string' ? legal.privacyVersion : undefined,
+    },
+  };
+};
 
 /** Rejects if the promise has not settled within `ms`, so a slow or offline read cannot hold the app. */
 const withTimeout = <T,>(promise: Promise<T>, ms: number): Promise<T> =>
@@ -152,6 +172,11 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         setLoading(false);
         setProfileReady(false);
 
+        // Entitlements are read from users/{uid}; without it every write is refused as unverified. Creates it once with no plan fields (a Free account), never waits on it.
+        ensureUserDoc(db, firebaseUser.uid, { email: firebaseUser.email, displayName: firebaseUser.displayName }).catch((err) =>
+          console.warn('Could not create the account document:', err),
+        );
+
         // Best-effort sync with Firestore user_profiles. A 4 second cap keeps a slow or offline read from holding the app.
         try {
           const userProfileRef = doc(db, 'user_profiles', firebaseUser.uid);
@@ -175,11 +200,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
                 proStartDate: data.proStartDate,
                 proEndDate: data.proEndDate,
                 ...onboardingFields(data),
+                ...legalFields(data),
               })
             );
           } else {
             // First sign-in with this account: create its profile and start onboarding (no extra form).
-            setUser(buildAppUser(firebaseUser, { name: baseUser.name, displayName: baseUser.displayName, ...NEW_ONBOARDING }));
+            setUser(buildAppUser(firebaseUser, { name: baseUser.name, displayName: baseUser.displayName, ...NEW_ONBOARDING, legal: null }));
             await setDoc(
               userProfileRef,
               {
@@ -332,6 +358,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
             name: trimmedName,
             displayName: trimmedName,
             ...NEW_ONBOARDING,
+            legal: null,
           })
         );
         setProfileReady(true);

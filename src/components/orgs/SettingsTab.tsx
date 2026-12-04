@@ -3,6 +3,7 @@ import { ImagePlus, Lock, Trash2 } from 'lucide-react';
 import { EmptyState, Panel, PanelHeader, btnPrimary, btnSecondary, inputCls } from '@/components/app/kit';
 import * as o from '@/data/orgsRepo';
 import { useDataContext } from '@/hooks/useOrgs';
+import { ROLE_LABEL } from '@/lib/orgLogic';
 import { useOrg } from './orgContext';
 import { label as labelCls } from './shared';
 import { friendly, initials } from './format';
@@ -21,7 +22,12 @@ export default function SettingsTab() {
       </Panel>
     );
   }
-  return <SettingsForm key={orgId} />;
+  return (
+    <div className="space-y-5">
+      <SettingsForm key={orgId} />
+      <TimePolicyForm key={orgId} />
+    </div>
+  );
 }
 
 function SettingsForm() {
@@ -159,6 +165,114 @@ function SettingsForm() {
         <button type="submit" disabled={busy || !dirty || !name.trim()} className={btnPrimary}>{busy ? 'Saving…' : 'Save changes'}</button>
       </div>
       <p className="text-[12px] text-slate-500 dark:text-slate-400">Deleting an organization is not available yet.</p>
+    </form>
+  );
+}
+
+const hoursText = (minutes: number) => String(Math.round((minutes / 60) * 100) / 100);
+/** Parses hours typed by a person ("7.5", "7,5") into whole minutes, or null when it is not a number of hours. */
+const hoursToMinutes = (text: string): number | null => {
+  const n = Number(text.trim().replace(',', '.'));
+  return text.trim() !== '' && Number.isFinite(n) && n >= 0 ? Math.round(n * 60) : null;
+};
+
+/** The working day, overtime and budget limits. Owners and admins only; the rules check the shape of the policy. */
+function TimePolicyForm() {
+  const { orgId, policy, uid, memberName } = useOrg();
+  const c = useDataContext();
+  const [standard, setStandard] = useState(hoursText(policy.standardDayMinutes));
+  const [overtimeOn, setOvertimeOn] = useState(policy.overtimeAllowed);
+  const [overtimeMax, setOvertimeMax] = useState(hoursText(policy.overtimeMaxMinutesPerDay));
+  const [roles, setRoles] = useState<o.OrgRole[]>(policy.overtimeRoles);
+  const [budgetCap, setBudgetCap] = useState(hoursText(policy.managerBudgetIncreaseMinutes));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [saved, setSaved] = useState(false);
+
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!c) return;
+    const std = hoursToMinutes(standard);
+    const max = hoursToMinutes(overtimeMax);
+    const cap = hoursToMinutes(budgetCap);
+    if (std === null || std < 60 || std > 1440) { setError('The standard day is between 1 and 24 hours.'); return; }
+    if (max === null || max > 720) { setError('Overtime is at most 12 hours a day.'); return; }
+    if (cap === null || cap > 10_000_000) { setError('The budget allowance is too large.'); return; }
+    setBusy(true);
+    setError('');
+    setSaved(false);
+    try {
+      await o.setTimePolicy(c, orgId, {
+        standardDayMinutes: std,
+        overtimeAllowed: overtimeOn,
+        overtimeMaxMinutesPerDay: max,
+        overtimeRoles: roles,
+        managerBudgetIncreaseMinutes: cap,
+      });
+      await o.logActivity(c, orgId, { type: 'org.settings', summary: 'The working day and overtime were updated', actorName: memberName(uid) });
+      setSaved(true);
+    } catch (err) {
+      setError(friendly(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form onSubmit={save} className="space-y-5" aria-label="Working day and overtime">
+      <Panel>
+        <PanelHeader title="Working day and overtime" />
+        <div className="space-y-4 p-4">
+          <p className="text-[13px] text-slate-500 dark:text-slate-400">
+            Time on tasks counts toward each person&apos;s day. Time past the standard day is overtime, and it is logged only where this policy allows it.
+          </p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <label htmlFor="policy-standard" className={labelCls}>Standard day (hours)</label>
+              <input id="policy-standard" type="number" min={1} max={24} step={0.25} value={standard} onChange={(e) => setStandard(e.target.value)} className={inputCls} />
+            </div>
+            <div className="space-y-1.5">
+              <label htmlFor="policy-overtime-max" className={labelCls}>Most overtime a day (hours)</label>
+              <input id="policy-overtime-max" type="number" min={0} max={12} step={0.25} value={overtimeMax} onChange={(e) => setOvertimeMax(e.target.value)} className={inputCls} />
+            </div>
+          </div>
+          <label className="flex items-start gap-3">
+            <input type="checkbox" checked={overtimeOn} onChange={(e) => setOvertimeOn(e.target.checked)} className="mt-1" />
+            <span>
+              <span className="block text-sm font-medium text-slate-900 dark:text-white">Allow overtime</span>
+              <span className="block text-[13px] text-slate-500 dark:text-slate-400">Off until you turn it on. Only the roles below may log it, and only up to the daily limit.</span>
+            </span>
+          </label>
+          <fieldset className="space-y-2">
+            <legend className={labelCls}>Roles that may log overtime</legend>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {o.ORG_ROLES.map((r) => (
+                <label key={r} className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-200">
+                  <input
+                    type="checkbox"
+                    checked={roles.includes(r)}
+                    onChange={(e) => setRoles((prev) => (e.target.checked ? [...prev.filter((x) => x !== r), r] : prev.filter((x) => x !== r)))}
+                  />
+                  {ROLE_LABEL[r]}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <div className="space-y-1.5">
+            <label htmlFor="policy-budget" className={labelCls}>Budget increase a project manager may make in one change (hours)</label>
+            <input id="policy-budget" type="number" min={0} max={10000} step={0.5} value={budgetCap} onChange={(e) => setBudgetCap(e.target.value)} className={inputCls} />
+            <p className="text-[12px] text-slate-500 dark:text-slate-400">
+              Owners and admins set any project budget. Other project managers can raise a budget by at most this much at a time, and only owners and admins can remove one. Zero means they cannot set or raise it.
+            </p>
+          </div>
+        </div>
+      </Panel>
+
+      {error && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{error}</p>}
+      <div className="flex flex-wrap items-center justify-end gap-3">
+        {saved && <p role="status" className="mr-auto text-sm text-emerald-700 dark:text-emerald-400">Saved.</p>}
+        <button type="submit" disabled={busy} className={btnPrimary}>{busy ? 'Saving…' : 'Save working day'}</button>
+      </div>
     </form>
   );
 }

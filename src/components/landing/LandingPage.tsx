@@ -1,5 +1,6 @@
 import HeroSection from './HeroSection';
 import UseCasesSection from './UseCasesSection';
+import TeamsSection from './TeamsSection';
 import ProductTour from './ProductTour';
 import HowItWorksSection from './HowItWorksSection';
 import PlatformsSection from './PlatformsSection';
@@ -12,6 +13,7 @@ const LandingPage = () => (
   <div className="text-slate-800 dark:text-slate-200">
     <HeroSection />
     <UseCasesSection />
+    <TeamsSection />
     <ProductTour />
     <HowItWorksSection />
     <PlatformsSection />

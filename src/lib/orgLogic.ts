@@ -4,26 +4,27 @@
  */
 import type { OrgPriority, OrgRole, OrgTaskStatus, ProjectStatus } from '@/data/orgsRepo';
 
-export const ROLE_LABEL: Record<OrgRole, string> = { owner: 'Owner', admin: 'Admin', manager: 'Manager', member: 'Member', guest: 'Guest' };
+export const ROLE_LABEL: Record<OrgRole, string> = { owner: 'Owner', admin: 'Admin', hr: 'HR', manager: 'Manager', member: 'Member', guest: 'Guest' };
 export const ROLE_DESCRIPTION: Record<OrgRole, string> = {
   owner: 'Full control, including settings and ownership.',
   admin: 'Manages members, invitations, teams, departments and every project.',
+  hr: 'Looks after people: the directory, leave requests and reports. Sees every project, like staff.',
   manager: 'Creates teams and projects and manages the projects they own or manage.',
   member: 'Works on the projects they can see, and creates and edits their tasks.',
   guest: 'Sees only the projects and tasks they are given.',
 };
 
 /** Staff are everyone except guests. Guests only see what they are given. */
-export const isStaff = (role: OrgRole | null | undefined): boolean => role === 'owner' || role === 'admin' || role === 'manager' || role === 'member';
+export const isStaff = (role: OrgRole | null | undefined): boolean => role === 'owner' || role === 'admin' || role === 'hr' || role === 'manager' || role === 'member';
 export const canManageOrg = (role: OrgRole | null | undefined): boolean => role === 'owner' || role === 'admin';
 export const canCreateProject = (role: OrgRole | null | undefined): boolean => role === 'owner' || role === 'admin' || role === 'manager';
 export const canCreateTeam = (role: OrgRole | null | undefined): boolean => canCreateProject(role);
 export const canSeeActivity = (role: OrgRole | null | undefined): boolean => isStaff(role);
 
-/** Roles the actor may hand out (owner: admin, manager, member, guest; admin: manager, member, guest). */
+/** Roles the actor may hand out (owner: admin, hr, manager, member, guest; admin: hr, manager, member, guest). */
 export function assignableRoles(actor: OrgRole | null | undefined): Array<Exclude<OrgRole, 'owner'>> {
-  if (actor === 'owner') return ['admin', 'manager', 'member', 'guest'];
-  if (actor === 'admin') return ['manager', 'member', 'guest'];
+  if (actor === 'owner') return ['admin', 'hr', 'manager', 'member', 'guest'];
+  if (actor === 'admin') return ['hr', 'manager', 'member', 'guest'];
   return [];
 }
 
@@ -31,7 +32,7 @@ export function assignableRoles(actor: OrgRole | null | undefined): Array<Exclud
 export function canChangeRoleOf(actor: OrgRole | null | undefined, target: OrgRole): boolean {
   if (target === 'owner') return false;
   if (actor === 'owner') return true;
-  if (actor === 'admin') return target === 'manager' || target === 'member' || target === 'guest';
+  if (actor === 'admin') return target === 'hr' || target === 'manager' || target === 'member' || target === 'guest';
   return false;
 }
 
@@ -40,7 +41,7 @@ export function canRemoveMember(actor: OrgRole | null | undefined, target: OrgRo
   if (target === 'owner') return false;
   if (isSelf) return true;
   if (actor === 'owner') return true;
-  if (actor === 'admin') return target === 'manager' || target === 'member' || target === 'guest';
+  if (actor === 'admin') return target === 'hr' || target === 'manager' || target === 'member' || target === 'guest';
   return false;
 }
 
@@ -271,7 +272,7 @@ export function allLabels(tasks: Array<{ labels: string[] }>): string[] {
 /* ------------------------------------------------------------- reports */
 
 /** Who may open the reports (time and productivity across the organization): owners, admins and managers. */
-export const canSeeReports = (role: OrgRole | null | undefined): boolean => role === 'owner' || role === 'admin' || role === 'manager';
+export const canSeeReports = (role: OrgRole | null | undefined): boolean => role === 'owner' || role === 'admin' || role === 'hr' || role === 'manager';
 
 export interface ReportTask {
   projectId: string;
