@@ -1,7 +1,9 @@
 /**
  * Onboarding: the steps, their order on each path, progress, and the answer rules.
  * Pure functions only, so the rules can be unit tested. Screens and saving live elsewhere.
+ * (The public-domain rule is in emailDomains.ts.)
  */
+import { isPublicEmail } from './emailDomains';
 
 /** Onboarding routes: one route per step, so the browser's Back and Forward buttons move between steps. */
 export const ONBOARDING_ROOT = '/onboard';
@@ -83,28 +85,11 @@ export const teamNameValid = (name: string): boolean => {
   return trimmed.length >= 1 && trimmed.length <= TEAM_NAME_MAX;
 };
 
-/** Free email providers cannot be used for domain auto-join: there is no company domain to match. */
-const FREE_EMAIL_DOMAINS = new Set([
-  'gmail.com',
-  'googlemail.com',
-  'outlook.com',
-  'hotmail.com',
-  'live.com',
-  'msn.com',
-  'yahoo.com',
-  'icloud.com',
-  'me.com',
-  'aol.com',
-  'proton.me',
-  'protonmail.com',
-  'gmx.com',
-  'zoho.com',
-]);
-
-export const isFreeEmailDomain = (email: string): boolean => {
-  const domain = email.split('@')[1]?.trim().toLowerCase() ?? '';
-  return domain === '' || FREE_EMAIL_DOMAINS.has(domain);
-};
+/**
+ * Public email providers cannot be used for domain auto-join: there is no company domain to match. The list lives in
+ * emailDomains.ts (built in, and extendable from system_configs/emailDomains).
+ */
+export const isFreeEmailDomain = (email: string): boolean => isPublicEmail(email);
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 

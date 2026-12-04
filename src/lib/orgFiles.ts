@@ -27,11 +27,14 @@ export const ATTACHMENT_NAME_MAX = 120;
 
 export type AttachmentCheckInput = { name: string; size: number; type: string };
 
-/** Why a file cannot be attached, or null when it can. The first problem found is returned. */
-export function attachmentProblem(file: AttachmentCheckInput): string | null {
+/**
+ * Why a file cannot be attached, or null when it can. The first problem found is returned. `maxBytes` is the plan's
+ * limit (5 MB on Free, 10 MB on Org Pro); the server checks the same limit in storage.rules.
+ */
+export function attachmentProblem(file: AttachmentCheckInput, maxBytes: number = MAX_ATTACHMENT_BYTES): string | null {
   if (!file.name.trim()) return 'The file needs a name.';
   if (!(file.size > 0)) return 'The file is empty.';
-  if (file.size > MAX_ATTACHMENT_BYTES) return `Files can be up to ${MAX_ATTACHMENT_BYTES / (1024 * 1024)} MB.`;
+  if (file.size > maxBytes) return `Files can be up to ${maxBytes / (1024 * 1024)} MB on this plan.`;
   if (!Object.prototype.hasOwnProperty.call(ATTACHMENT_TYPES, file.type)) {
     return 'That file type is not allowed. Use a PDF, an image, a Word, Excel or PowerPoint file, or plain text or CSV.';
   }

@@ -51,9 +51,9 @@ const JoinGroupDialog = ({ open, onOpenChange, onJoinGroup }: JoinGroupDialogPro
         </button>
 
         <DialogHeader className="p-0 mb-4">
-          <DialogTitle className="text-[20px] font-semibold text-[var(--text-primary)]">Join a Group</DialogTitle>
+          <DialogTitle className="text-[20px] font-semibold text-[var(--text-primary)]">Join a Team</DialogTitle>
           <DialogDescription className="text-[14px] text-[var(--text-muted)] mt-1">
-            Enter a 6-character group invite code to join your team's workspace.
+            Enter a 6-character team invite code to join this team.
           </DialogDescription>
         </DialogHeader>
 
@@ -92,7 +92,7 @@ const JoinGroupDialog = ({ open, onOpenChange, onJoinGroup }: JoinGroupDialogPro
             disabled={code.length < 6} 
             className="rounded-full h-10 bg-[var(--brand-gradient)] text-white hover:brightness-105 shadow-sm text-[13px] font-semibold px-6 min-w-[120px]"
           >
-            Join Group
+            Join Team
           </Button>
         </DialogFooter>
       </DialogContent>

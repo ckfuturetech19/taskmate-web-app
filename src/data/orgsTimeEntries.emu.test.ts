@@ -16,7 +16,7 @@ const d = HOST ? describe : describe.skip;
 const [host, port] = (HOST ?? '127.0.0.1:8085').split(':');
 const RULES = readFileSync('../taskmate/firestore.rules', 'utf8');
 // A refused write can also show as an evaluation error ("is undefined", "Null value") rather than a permission error.
-const DENIED = /permission|evaluation error|insufficient|is undefined|null value/i;
+const DENIED = /permission|evaluation error|insufficient|is undefined|null value|false for/i;
 
 const OWNER = 'te-owner';
 const ADMIN = 'te-admin';

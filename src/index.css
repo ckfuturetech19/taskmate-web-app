@@ -1350,6 +1350,25 @@ circle {
 }
 
 /* ==========================================
+   SELECT ARROWS: ONE LOOK EVERYWHERE
+   Every native select gets the same chevron, the same right gap and the same left padding, so the text and the arrow
+   sit on one centre line in every page. Selects that draw their own chevron (class appearance-none) are left alone.
+   ========================================== */
+
+select:not([multiple]):not(.appearance-none) {
+  -webkit-appearance: none !important;
+  -moz-appearance: none !important;
+  appearance: none !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") !important;
+  background-repeat: no-repeat !important;
+  background-position: right 0.75rem center !important;
+  background-size: 16px 16px !important;
+  padding-left: 0.75rem !important;
+  padding-right: 2.5rem !important;
+  text-overflow: ellipsis;
+}
+
+/* ==========================================
    TIPTAP TASK LIST (CHECKLIST) STYLES
    Fixes the empty space above checkboxes
    ========================================== */

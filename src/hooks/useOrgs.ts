@@ -9,6 +9,7 @@ import * as hr from '@/data/orgsHr';
 import * as lv from '@/data/orgsLeave';
 import * as at from '@/data/orgsAttendance';
 import * as pl from '@/data/orgsPlan';
+import * as dm from '@/data/orgsDomains';
 
 export interface Live<T> { data: T; loading: boolean; error: Error | null }
 type Subscribe<T> = (onData: (v: T) => void, onError: (e: Error) => void) => () => void;
@@ -70,6 +71,12 @@ export function useOrgMembers(orgId: string, enabled = true) {
 export function useNotifications() {
   const c = useDataContext();
   return useLive(NONE as n.AppNotification[], c ? (ok, bad) => n.subscribeNotifications(c, ok, bad) : null, `notifications:${c?.uid ?? ''}`);
+}
+
+/** Company email domains of an organization, live. Owners and admins only; the rules refuse everyone else. */
+export function useOrgDomains(orgId: string, enabled: boolean) {
+  const c = useDataContext();
+  return useLive(NONE as dm.OrgDomain[], c && orgId && enabled ? (ok, bad) => dm.subscribeOrgDomains(c, orgId, ok, bad) : null, `domains:${c?.uid ?? ''}:${orgId}:${enabled}`);
 }
 
 export function useOrgInvites(orgId: string, enabled: boolean) {

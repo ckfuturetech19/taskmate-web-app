@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { collection, doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
 import * as o from './orgsRepo';
 import type { DataContext } from './guard';
 
@@ -55,6 +55,35 @@ function next<T>(sub: (onData: (v: T) => void, onError: (e: Error) => void) => (
 }
 
 const rejectsWith = (p: Promise<unknown>, text: RegExp | string) => expect(p).rejects.toThrow(text);
+/** The emulator reports a refused rule as "Missing or insufficient permissions", or with the rule trace ("false for ..."). */
+const DENIED = /insufficient permissions|permission|false for/i;
+
+/**
+ * Writes a pending invitation the way the createOrgInvite callable does, because clients cannot write one (the rules
+ * refuse it). `legacy` leaves out the expiry, as invitations made before expiry existed have none.
+ */
+const seedInvite = async (email: string, role: string, opts: { expiresInDays?: number; legacy?: boolean } = {}): Promise<string> => {
+  // withSecurityRulesDisabled returns nothing, so the new id is kept in a variable.
+  let id = '';
+  await env.withSecurityRulesDisabled(async (c) => {
+    const db = c.firestore() as never;
+    const ref = doc(collection(db, 'organizations', ORG, 'invites'));
+    await setDoc(ref, {
+      id: ref.id,
+      orgId: ORG,
+      email,
+      role,
+      status: 'pending',
+      orgName: 'Acme',
+      invitedBy: OWNER,
+      invitedByName: 'Ada',
+      createdAt: new Date(),
+      ...(opts.legacy ? {} : { expiresAt: new Date(Date.now() + (opts.expiresInDays ?? 14) * 86_400_000), tokenHash: 'f'.repeat(64) }),
+    });
+    id = ref.id;
+  });
+  return id;
+};
 
 beforeAll(async () => {
   env = await initializeTestEnvironment({ projectId: 'demo-org-repo', firestore: { host, port: Number(port), rules: RULES } });
@@ -138,8 +167,8 @@ d('Organization repository: flows against the rules', () => {
       await expect(next((ok, bad) => o.subscribeJoinCodes(ctx(MEM), ORG, ok, bad), () => true)).rejects.toMatchObject({ code: 'permission-denied' });
     });
 
-    it('an admin creates an invitation for a verified invitee, who accepts it and joins', async () => {
-      const invId = await o.inviteByEmail(ctx(ADMIN), { orgId: ORG, orgName: 'Acme', email: ' New@Example.test ', role: 'member', invitedByName: 'Ada' });
+    it('an invitation for a verified invitee is accepted by them, and they join', async () => {
+      const invId = await seedInvite(NEW_EMAIL, 'member');
       const invite = await next((ok, bad) => o.subscribeMyInvites(ctx(NEW, NEW_EMAIL, true), NEW_EMAIL, ok, bad), (list) => list.some((i) => i.id === invId));
       const mine = invite.find((i) => i.id === invId)!;
       expect(mine).toMatchObject({ role: 'member', status: 'pending', orgName: 'Acme', email: NEW_EMAIL });
@@ -151,20 +180,55 @@ d('Organization repository: flows against the rules', () => {
     });
 
     it('an unverified address cannot see invitations addressed to it', async () => {
-      await o.inviteByEmail(ctx(ADMIN), { orgId: ORG, orgName: 'Acme', email: NEW_EMAIL, role: 'member', invitedByName: 'Ada' });
+      await seedInvite(NEW_EMAIL, 'member');
       await expect(next((ok, bad) => o.subscribeMyInvites(ctx(NEW, NEW_EMAIL, false), NEW_EMAIL, ok, bad), () => true)).rejects.toThrow();
     });
 
     it('a declined invitation no longer shows as pending', async () => {
-      const invId = await o.inviteByEmail(ctx(ADMIN), { orgId: ORG, orgName: 'Acme', email: NEW_EMAIL, role: 'member', invitedByName: 'Ada' });
+      const invId = await seedInvite(NEW_EMAIL, 'member');
       const invite = await next((ok, bad) => o.subscribeMyInvites(ctx(NEW, NEW_EMAIL, true), NEW_EMAIL, ok, bad), (list) => list.some((i) => i.id === invId));
       await o.declineInvite(ctx(NEW, NEW_EMAIL, true), invite.find((i) => i.id === invId)!);
       const after = await next((ok, bad) => o.subscribeOrgInvites(ctx(OWNER), ORG, ok, bad), () => true);
       expect(after.some((i) => i.id === invId)).toBe(false);
     });
 
-    it('a manager cannot invite anyone', async () => {
-      await rejectsWith(o.inviteByEmail(ctx(MGR), { orgId: ORG, orgName: 'Acme', email: NEW_EMAIL, role: 'member', invitedByName: 'Max' }), /insufficient permissions|permission/i);
+    it('nobody writes an invitation from the client: an owner, an admin and a manager are all refused', async () => {
+      for (const uid of [OWNER, ADMIN, MGR]) {
+        await rejectsWith(
+          setDoc(doc(ctx(uid).db, `organizations/${ORG}/invites/client-${uid}`), {
+            id: `client-${uid}`, orgId: ORG, email: NEW_EMAIL, role: 'member', status: 'pending', orgName: 'Acme', invitedBy: uid, invitedByName: 'Ada', createdAt: new Date(),
+          }),
+          /insufficient permissions|permission/i,
+        );
+      }
+    });
+
+    it('an invitation past its expiry cannot be accepted, but the invitee can still decline it', async () => {
+      const expiredId = await seedInvite(NEW_EMAIL, 'member', { expiresInDays: -1 });
+      const invite = await next((ok, bad) => o.subscribeMyInvites(ctx(NEW, NEW_EMAIL, true), NEW_EMAIL, ok, bad), (list) => list.some((i) => i.id === expiredId));
+      const mine = invite.find((i) => i.id === expiredId)!;
+      await rejectsWith(o.acceptInvite(ctx(NEW, NEW_EMAIL, true), mine, 'Nia'), /insufficient permissions|permission/i);
+      await o.declineInvite(ctx(NEW, NEW_EMAIL, true), mine);
+      const after = await next((ok, bad) => o.subscribeOrgInvites(ctx(OWNER), ORG, ok, bad), () => true);
+      expect(after.some((i) => i.id === expiredId)).toBe(false);
+    });
+
+    it('an invitation made before expiry existed still accepts once, and an answered one cannot be accepted again', async () => {
+      const LEG = 'u-legacy';
+      const LEG_EMAIL = 'legacy@example.test';
+      const legacyId = await seedInvite(LEG_EMAIL, 'member', { legacy: true });
+      const invite = await next((ok, bad) => o.subscribeMyInvites(ctx(LEG, LEG_EMAIL, true), LEG_EMAIL, ok, bad), (list) => list.some((i) => i.id === legacyId));
+      const mine = invite.find((i) => i.id === legacyId)!;
+      await o.acceptInvite(ctx(LEG, LEG_EMAIL, true), mine, 'Lee');
+      await rejectsWith(o.acceptInvite(ctx(LEG, LEG_EMAIL, true), mine, 'Lee'), /insufficient permissions|permission/i);
+    });
+  });
+
+  describe('invitation links', () => {
+    it('clients cannot read or write the link lookups: only the server holds them', async () => {
+      const lookup = doc(ctx(ADMIN).db, `org_invite_tokens/${'f'.repeat(64)}`);
+      await rejectsWith(getDoc(lookup), DENIED);
+      await rejectsWith(setDoc(lookup, { orgId: ORG, inviteId: 'x', expiresAt: new Date() }), DENIED);
     });
   });
 
@@ -296,6 +360,8 @@ d('Organization repository: flows against the rules', () => {
       const entryId = await o.startTimer(ctx(MEM), ORG, projectId, taskId);
       const profile = await readRaw(`user_profiles/${MEM}`);
       expect(profile?.activeTimer).toMatchObject({ orgId: ORG, taskId, entryId });
+      // The server records when the timer started; backdate it so the stop reports 45 minutes the server can confirm.
+      await raw((db) => updateDoc(doc(db, `organizations/${ORG}/projects/${projectId}/tasks/${taskId}/timeEntries/${entryId}`), { startedAt: new Date(Date.now() - 45 * 60_000) }));
       const startedAt = new Date(Date.now() - 45 * 60_000).toISOString();
       const minutes = await o.stopTimer(ctx(MEM), { orgId: ORG, projectId, taskId, entryId }, startedAt, 'Drafting');
       expect(minutes).toBeGreaterThanOrEqual(45);

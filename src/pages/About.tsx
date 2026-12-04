@@ -7,7 +7,7 @@ import { Eyebrow, btnPrimary, btnOutline } from '@/components/landing/primitives
 const PRINCIPLES = [
   { title: 'Fast to capture', body: 'If adding a task takes effort, it does not happen. You can type it, or speak it on Android, and move on.' },
   { title: 'Reminders you can trust', body: 'A reminder should arrive when you chose, and repeating tasks should come back on schedule without you re-creating them.' },
-  { title: 'Your data is yours', body: 'You can delete your account and your tasks at any time from Settings.' },
+  { title: 'Your data is yours', body: 'Your tasks are yours. Delete your account in Settings, or email us, and read the Privacy Policy for what we keep and why.' },
 ];
 
 const AUDIENCE = [

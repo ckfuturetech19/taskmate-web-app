@@ -45,7 +45,10 @@ const WorkspaceDashboardPage = lazy(() => import("./pages/WorkspaceDashboardPage
 const WorkspaceNotifications = lazy(() => import("./modules/notifications/WorkspaceNotifications").then((m) => ({ default: m.WorkspaceNotifications })));
 const WorkspaceInvitations = lazy(() => import("./modules/notifications/WorkspaceInvitations").then((m) => ({ default: m.WorkspaceInvitations })));
 const OrgsHome = lazy(() => import("./components/orgs/OrgsHome"));
+const OrgsEntry = lazy(() => import("./components/orgs/OrgsEntry"));
 const OrgShell = lazy(() => import("./components/orgs/OrgShell"));
+const AcceptInvitePage = lazy(() => import("./components/orgs/AcceptInvitePage"));
+const OrgProBuyPage = lazy(() => import("./components/orgs/OrgProBuyPage"));
 const MyWork = lazy(() => import("./components/orgs/MyWork"));
 import { AnimatePresence } from "framer-motion";
 
@@ -118,8 +121,19 @@ const AppContent = () => {
           <Route path="/milestones/:id" element={
             <Navigate to="/milestones" replace />
           } />
+          {/* Opens your first organization. With none, it shows the list where you can create or join one. */}
           <Route path="/orgs" element={
+            <ProtectedRoute><OrgsEntry /></ProtectedRoute>
+          } />
+          {/* Static path: the list of your organizations, with create, join and invitations. */}
+          <Route path="/orgs/all" element={
             <ProtectedRoute><OrgsHome /></ProtectedRoute>
+          } />
+          {/* Static path, so it wins over /orgs/:orgId/*. Not protected: a signed-out person sees a sign-in prompt and the token is kept. */}
+          <Route path="/orgs/invite" element={<AcceptInvitePage />} />
+          {/* Static path: the organization is created first, then the Org Pro payment starts for it. */}
+          <Route path="/orgs/buy" element={
+            <ProtectedRoute><OrgProBuyPage /></ProtectedRoute>
           } />
           <Route path="/orgs/:orgId/*" element={
             <ProtectedRoute><OrgShell /></ProtectedRoute>

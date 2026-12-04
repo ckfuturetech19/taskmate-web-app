@@ -6,6 +6,7 @@ import { repeatSummary } from '@/lib/orgRecurrence';
 import { PriorityBadge, StatusBadge } from './shared';
 import { shortDate } from './format';
 import { cn } from '@/lib/utils';
+import TaskTimer from './TaskTimer';
 
 /** One task in a list: title, project, due date, status and priority. Links to the task in its project. */
 export default function TaskRow({ task, projectName, href, overdue }: { task: OrgTask; projectName?: string; href: string; overdue?: boolean }) {
@@ -31,6 +32,7 @@ export default function TaskRow({ task, projectName, href, overdue }: { task: Or
           </span>
         )}
         {task.estimateMinutes > 0 && <span>Est. {formatMinutes(task.estimateMinutes)}</span>}
+        <TaskTimer task={task} />
         <PriorityBadge priority={task.priority} />
         <StatusBadge status={task.status} />
       </div>

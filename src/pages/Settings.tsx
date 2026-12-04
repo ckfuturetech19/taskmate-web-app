@@ -5,11 +5,14 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import NotificationSettingsCard from '@/components/notifications/NotificationSettingsCard';
 import GoogleCalendarSyncCard from '@/components/calendar/GoogleCalendarSyncCard';
+import DeleteAccountDialog from '@/components/account/DeleteAccountDialog';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTheme } from '@/contexts/ThemeContext';
-import { useNavigate } from 'react-router-dom';
-import { LogOut, Moon, Sun, Edit2, Check, X, Trash2 } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { LogOut, Moon, Sun, Edit2, Check, X, Trash2, Download } from 'lucide-react';
+import { exportMyData } from '@/data/accountRepo';
+import { downloadJson, fileDate } from '@/lib/downloadJson';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/hooks/use-toast';
 import { useState } from 'react';
@@ -29,13 +32,31 @@ const Settings = () => {
     navigate('/');
   };
 
-  const handleDeleteAccount = () => {
-    if (confirm('Are you sure you want to delete your account? This action is permanent and cannot be undone.')) {
-      toast({
-        title: 'Account Deletion Requested',
-        description: 'Please contact support to complete account removal.',
-      });
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [exporting, setExporting] = useState(false);
+
+  const handleExport = async () => {
+    setExporting(true);
+    try {
+      downloadJson(`taskmate-my-data-${fileDate()}.json`, await exportMyData());
+      toast({ title: 'Your data download has started' });
+    } catch (err) {
+      toast({ title: 'The download did not work', description: err instanceof Error ? err.message : 'Try again in a few minutes.', variant: 'destructive' });
+    } finally {
+      setExporting(false);
     }
+  };
+
+  // The server has deleted the account by now, so the local sign-out is only a clean-up step.
+  const handleDeleted = async () => {
+    setDeleteOpen(false);
+    try {
+      await signOut();
+    } catch {
+      /* the account is already gone; nothing else to clean up */
+    }
+    toast({ title: 'Your account was deleted', description: 'Your data has been removed. Thank you for using TaskMate.' });
+    navigate('/');
   };
 
   const getInitials = (name: string | null) => {
@@ -177,19 +198,35 @@ const Settings = () => {
                 Sign Out
               </Button>
 
+              <Button
+                variant="ghost"
+                onClick={handleExport}
+                disabled={exporting}
+                className="rounded-full h-10 px-6 text-[13px] font-semibold border border-[var(--border-default)] text-[var(--text-secondary)] hover:bg-[var(--bg-card-hover)] flex items-center justify-center gap-1.5"
+              >
+                <Download className="h-4 w-4" />
+                {exporting ? 'Preparing…' : 'Download my data'}
+              </Button>
+
               {/* Red outline ghost delete button */}
               <Button 
                 variant="ghost" 
-                onClick={handleDeleteAccount} 
+                onClick={() => setDeleteOpen(true)}
                 className="rounded-full h-10 px-6 text-[13px] font-semibold border border-[var(--status-danger)] text-[var(--status-danger)] hover:bg-red-500/10 flex items-center justify-center gap-1.5"
               >
                 <Trash2 className="h-4 w-4" />
                 Delete Account
               </Button>
             </div>
+            <p className="text-[12px] text-[var(--text-muted)]">
+              Deleting your account removes your data and sign-in. A Personal Pro subscription bought on Google Play must be cancelled in
+              Google Play. You can download a copy of your data first (JSON). Read the <Link className="underline" to="/privacy">Privacy Policy</Link> for what is kept and why.
+            </p>
           </CardContent>
         </Card>
       </div>
+
+      <DeleteAccountDialog open={deleteOpen} onOpenChange={setDeleteOpen} onDeleted={handleDeleted} />
     </AppLayout>
   );
 };

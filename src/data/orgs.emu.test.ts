@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest';
 import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
-import { addDoc, collection, collectionGroup, deleteDoc, doc, getDoc, getDocs, query, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
+import { addDoc, collection, collectionGroup, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
 
 const HOST = process.env.FIRESTORE_EMULATOR_HOST;
 const d = HOST ? describe : describe.skip;
@@ -54,7 +54,8 @@ const seedAll = async () => {
     await put('organizations/o1/projects/p2/tasks/t-c', { title: 'Ops assigned to guest', orgId: 'o1', projectId: 'p2', assigneeIds: [GUEST], createdById: OWNER, status: 'todo', priority: 'none', estimateMinutes: 0, actualMinutes: 0 });
     await put('organizations/o1/projects/p2/tasks/t-d', { title: 'Ops internal', orgId: 'o1', projectId: 'p2', assigneeIds: [], createdById: OWNER, status: 'todo', priority: 'none', estimateMinutes: 0, actualMinutes: 0 });
     await put('organizations/o1/projects/p1/tasks/t-a/comments/c1', { authorId: GUEST, body: 'hello', createdAt: new Date() });
-    await put('organizations/o1/projects/p1/tasks/t-a/timeEntries/te1', { userId: GUEST, startedAt: new Date(), endedAt: null, minutes: 0 });
+    // Started 20 minutes ago on the server's clock, so a stop may report up to about 21 minutes.
+    await put('organizations/o1/projects/p1/tasks/t-a/timeEntries/te1', { userId: GUEST, startedAt: new Date(Date.now() - 20 * 60_000), endedAt: null, minutes: 0 });
     await put('organizations/o1/invites/inv1', { email: NEW_EMAIL, role: 'member', status: 'pending', orgId: 'o1', orgName: 'Acme', invitedBy: OWNER, createdAt: new Date() });
     await put('org_invites/CODE1234', { orgId: 'o1', role: 'member', expiresAt: new Date('2099-01-01'), createdBy: OWNER });
     await put('org_invites/OLDCODE1', { orgId: 'o1', role: 'member', expiresAt: new Date('2020-01-01'), createdBy: OWNER });
@@ -168,9 +169,9 @@ d('Organizations: backend rules', () => {
   });
 
   describe('sending email invitations', () => {
-    it('an admin invites a member; an owner invites an admin', async () => {
-      await assertSucceeds(setDoc(doc(as(ADMIN), 'organizations/o1/invites/i2'), { email: 'x@example.test', role: 'member', status: 'pending', orgId: 'o1' }));
-      await assertSucceeds(setDoc(doc(as(OWNER), 'organizations/o1/invites/i3'), { email: 'y@example.test', role: 'admin', status: 'pending', orgId: 'o1' }));
+    it('clients cannot create invitations, even as the owner or an admin: the server creates them with a link token', async () => {
+      await assertFails(setDoc(doc(as(ADMIN), 'organizations/o1/invites/i2'), { email: 'x@example.test', role: 'member', status: 'pending', orgId: 'o1' }));
+      await assertFails(setDoc(doc(as(OWNER), 'organizations/o1/invites/i3'), { email: 'y@example.test', role: 'admin', status: 'pending', orgId: 'o1' }));
     });
 
     it('an admin cannot invite an admin', async () => {
@@ -417,6 +418,10 @@ d('Organizations: backend rules', () => {
       await assertSucceeds(updateDoc(doc(as(GUEST), 'organizations/o1/projects/p1/tasks/t-a'), { status: 'done', actualMinutes: 45, completedAt: new Date(), completedById: GUEST }));
     });
 
+    it('an assignee (even a guest) can set the estimate of their task', async () => {
+      await assertSucceeds(updateDoc(doc(as(GUEST), 'organizations/o1/projects/p1/tasks/t-a'), { estimateMinutes: 90 }));
+    });
+
     it('an assignee cannot change the title or reassign the task', async () => {
       await assertFails(updateDoc(doc(as(GUEST), 'organizations/o1/projects/p1/tasks/t-a'), { title: 'Changed' }));
       await assertFails(updateDoc(doc(as(GUEST), 'organizations/o1/projects/p1/tasks/t-a'), { assigneeIds: [GUEST, MEM] }));
@@ -560,8 +565,22 @@ d('Organizations: backend rules', () => {
       await assertFails(addDoc(collection(as(MEM), 'organizations/o1/projects/p1/tasks/t-b/timeEntries'), entry(MEM)));
     });
 
-    it('a guest stops their own running timer', async () => {
-      await assertSucceeds(updateDoc(doc(as(GUEST), 'organizations/o1/projects/p1/tasks/t-a/timeEntries/te1'), { endedAt: new Date(), minutes: 15 }));
+    it('a guest stops their own running timer, with the server time as the end', async () => {
+      await assertSucceeds(updateDoc(doc(as(GUEST), 'organizations/o1/projects/p1/tasks/t-a/timeEntries/te1'), { endedAt: serverTimestamp(), minutes: 15 }));
+    });
+
+    it('a stop cannot claim more minutes than the server measured since the timer started', async () => {
+      await assertFails(updateDoc(doc(as(GUEST), 'organizations/o1/projects/p1/tasks/t-a/timeEntries/te1'), { endedAt: serverTimestamp(), minutes: 600 }));
+    });
+
+    it('a stop cannot use the device clock as the end time', async () => {
+      await assertFails(updateDoc(doc(as(GUEST), 'organizations/o1/projects/p1/tasks/t-a/timeEntries/te1'), { endedAt: new Date(), minutes: 15 }));
+    });
+
+    it('a finished entry keeps its minutes: only its note changes', async () => {
+      await raw((db) => updateDoc(doc(db, 'organizations/o1/projects/p1/tasks/t-a/timeEntries/te1'), { endedAt: new Date(), minutes: 15 }));
+      await assertFails(updateDoc(doc(as(GUEST), 'organizations/o1/projects/p1/tasks/t-a/timeEntries/te1'), { minutes: 1440 }));
+      await assertSucceeds(updateDoc(doc(as(GUEST), 'organizations/o1/projects/p1/tasks/t-a/timeEntries/te1'), { note: 'Reviewed' }));
     });
 
     it('a running timer cannot be re-pointed at other fields', async () => {
@@ -570,7 +589,7 @@ d('Organizations: backend rules', () => {
 
     it('a running timer stops even after time tracking is turned off', async () => {
       await raw((db) => updateDoc(doc(db, 'organizations/o1'), { timeTrackingEnabled: false }));
-      await assertSucceeds(updateDoc(doc(as(GUEST), 'organizations/o1/projects/p1/tasks/t-a/timeEntries/te1'), { endedAt: new Date(), minutes: 15 }));
+      await assertSucceeds(updateDoc(doc(as(GUEST), 'organizations/o1/projects/p1/tasks/t-a/timeEntries/te1'), { endedAt: serverTimestamp(), minutes: 15 }));
     });
 
     it('each person reads their own entries; a manager reads everyone', async () => {

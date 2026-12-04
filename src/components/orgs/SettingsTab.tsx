@@ -2,11 +2,15 @@ import { useState, type ChangeEvent, type FormEvent } from 'react';
 import { ImagePlus, Lock, Trash2 } from 'lucide-react';
 import { EmptyState, Panel, PanelHeader, btnPrimary, btnSecondary, inputCls } from '@/components/app/kit';
 import * as o from '@/data/orgsRepo';
-import { useDataContext } from '@/hooks/useOrgs';
+import { useDataContext, useOrgDomains } from '@/hooks/useOrgs';
+import { checkDomainVerification, requestDomainVerification, revokeDomain, setDomainAutoJoin, type DomainStatus } from '@/data/orgsDomains';
 import { ROLE_LABEL } from '@/lib/orgLogic';
 import { useOrg } from './orgContext';
-import { label as labelCls } from './shared';
+import { Failed, label as labelCls } from './shared';
 import { friendly, initials } from './format';
+import OrgProPanel from './OrgProPanel';
+import DeleteOrganizationPanel from './DeleteOrganizationPanel';
+import ExportOrganizationPanel from './ExportOrganizationPanel';
 
 const LOGO_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'] as const;
 /** Keeps the data URL under the 120 000-character limit the rules and the repository enforce. */
@@ -14,7 +18,7 @@ const MAX_LOGO_BYTES = 85_000;
 
 /** Organization name, description, logo and time tracking. Owners and admins only. */
 export default function SettingsTab() {
-  const { manage, orgId } = useOrg();
+  const { manage, orgId, role, org } = useOrg();
   if (!manage) {
     return (
       <Panel>
@@ -24,8 +28,12 @@ export default function SettingsTab() {
   }
   return (
     <div className="space-y-5">
+      <OrgProPanel key={orgId} />
       <SettingsForm key={orgId} />
       <TimePolicyForm key={orgId} />
+      <DomainSettings key={orgId} />
+      {role === 'owner' && <ExportOrganizationPanel key={`export-${orgId}`} />}
+      {role === 'owner' && <DeleteOrganizationPanel key={`delete-${orgId}`} orgId={orgId} orgName={org.name} />}
     </div>
   );
 }
@@ -164,8 +172,169 @@ function SettingsForm() {
         {saved && !dirty && <p role="status" className="mr-auto text-sm text-emerald-700 dark:text-emerald-400">Saved.</p>}
         <button type="submit" disabled={busy || !dirty || !name.trim()} className={btnPrimary}>{busy ? 'Saving…' : 'Save changes'}</button>
       </div>
-      <p className="text-[12px] text-slate-500 dark:text-slate-400">Deleting an organization is not available yet.</p>
     </form>
+  );
+}
+
+const DOMAIN_STATUS: Record<DomainStatus, string> = {
+  pending: 'Waiting for the DNS record',
+  verified: 'Verified',
+  conflict: 'Held by another organization',
+  revoked: 'Removed',
+};
+
+/**
+ * Company email domains. Owners and admins prove a domain with a DNS TXT record, then choose whether people who sign
+ * in with a verified address on it may join by themselves. Every change goes through a Cloud Function.
+ */
+function DomainSettings() {
+  const { orgId } = useOrg();
+  const domains = useOrgDomains(orgId, true);
+  const [draft, setDraft] = useState('');
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState('');
+  const [note, setNote] = useState('');
+
+  /** Runs one change and shows its outcome. Returns false when it failed. */
+  const run = async (key: string, action: () => Promise<string>): Promise<boolean> => {
+    setBusy(key);
+    setError('');
+    setNote('');
+    try {
+      setNote(await action());
+      return true;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'That did not work. Try again.');
+      return false;
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const addDomain = async (e: FormEvent) => {
+    e.preventDefault();
+    const domain = draft.trim();
+    const ok = await run('new', async () => {
+      const info = await requestDomainVerification(orgId, domain);
+      return info.status === 'verified'
+        ? `${info.domain} is already verified.`
+        : `Add the TXT record shown below for ${info.domain} at your DNS provider, then press Check. DNS changes can take a while to appear.`;
+    });
+    if (ok) setDraft('');
+  };
+
+  const check = (domain: string) =>
+    run(`check:${domain}`, async () => {
+      const info = await checkDomainVerification(orgId, domain);
+      return info.verified
+        ? `${domain} is verified.`
+        : `The TXT record for ${domain} is not there yet. Press Check again after your DNS change has spread.`;
+    });
+
+  const setAutoJoin = (domain: string, enabled: boolean) =>
+    run(`auto:${domain}`, async () => {
+      await setDomainAutoJoin(orgId, domain, enabled);
+      return enabled
+        ? `People with a verified @${domain} address can now join by themselves.`
+        : `Joining by @${domain} is off.`;
+    });
+
+  const revoke = (domain: string) => {
+    if (!window.confirm(`Stop using ${domain} for this organization? Joining by that domain stops at once.`)) return;
+    void run(`revoke:${domain}`, async () => {
+      await revokeDomain(orgId, domain);
+      return `${domain} was removed.`;
+    });
+  };
+
+  const rows = (domains.data ?? []).filter((d) => d.status !== 'revoked');
+
+  return (
+    <Panel>
+      <PanelHeader title="Company email domains" />
+      <div className="space-y-4 p-4">
+        <p className="text-[13px] text-slate-500 dark:text-slate-400">
+          Prove that the organization owns a domain, such as acme.com, by adding a DNS record. Then people who sign in with a verified address on that domain can join by themselves as members. Public providers such as gmail.com cannot be added.
+        </p>
+
+        {domains.error && <Failed error={domains.error} />}
+        {!domains.loading && !domains.error && rows.length === 0 && (
+          <p className="text-sm text-slate-500 dark:text-slate-400">No company domains yet.</p>
+        )}
+
+        {rows.length > 0 && (
+          <ul className="divide-y divide-slate-200 dark:divide-white/10">
+            {rows.map((d) => (
+              <li key={d.domain} className="space-y-3 py-4 first:pt-0 last:pb-0">
+                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                  <span className="font-semibold text-slate-900 dark:text-white">{d.domain}</span>
+                  <span className="text-[12px] text-slate-500 dark:text-slate-400">{DOMAIN_STATUS[d.status]}</span>
+                </div>
+
+                {d.status === 'pending' && (
+                  <dl className="grid gap-1 text-[13px] sm:grid-cols-[auto_1fr] sm:gap-x-3">
+                    <dt className="text-slate-500 dark:text-slate-400">TXT name</dt>
+                    <dd><code className="break-all rounded bg-slate-100 px-1.5 py-0.5 text-[12px] dark:bg-white/10">{`_taskmate-verification.${d.domain}`}</code></dd>
+                    <dt className="text-slate-500 dark:text-slate-400">TXT value</dt>
+                    <dd><code className="break-all rounded bg-slate-100 px-1.5 py-0.5 text-[12px] dark:bg-white/10">{d.token ? `taskmate-verification=${d.token}` : 'Request the record again'}</code></dd>
+                  </dl>
+                )}
+
+                {d.status === 'conflict' && (
+                  <p className="text-[13px] text-slate-500 dark:text-slate-400">Another organization has verified this domain, so it cannot be used here.</p>
+                )}
+
+                {d.status === 'verified' && (
+                  <label className="flex items-start gap-3">
+                    <input
+                      type="checkbox"
+                      checked={d.autoJoin}
+                      disabled={busy !== null}
+                      onChange={(e) => setAutoJoin(d.domain, e.target.checked)}
+                      className="mt-1"
+                    />
+                    <span>
+                      <span className="block text-sm font-medium text-slate-900 dark:text-white">Let people with this domain join by themselves</span>
+                      <span className="block text-[13px] text-slate-500 dark:text-slate-400">Off until you turn it on. Anyone who joins this way becomes a member, and you can change their role afterwards.</span>
+                    </span>
+                  </label>
+                )}
+
+                <div className="flex flex-wrap gap-2">
+                  {d.status === 'pending' && (
+                    <button type="button" onClick={() => check(d.domain)} disabled={busy !== null} className={btnSecondary}>
+                      {busy === `check:${d.domain}` ? 'Checking…' : 'Check'}
+                    </button>
+                  )}
+                  <button type="button" onClick={() => revoke(d.domain)} disabled={busy !== null} className={btnSecondary}>
+                    {busy === `revoke:${d.domain}` ? 'Removing…' : 'Remove domain'}
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <form onSubmit={addDomain} className="flex flex-wrap items-end gap-2 border-t border-slate-200 pt-4 dark:border-white/10" aria-label="Add a company domain">
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <label htmlFor="org-domain-new" className={labelCls}>Company email domain</label>
+            <input
+              id="org-domain-new"
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              placeholder="acme.com"
+              autoComplete="off"
+              spellCheck={false}
+              className={inputCls}
+            />
+          </div>
+          <button type="submit" disabled={busy !== null || !draft.trim()} className={btnPrimary}>{busy === 'new' ? 'Adding…' : 'Add domain'}</button>
+        </form>
+
+        {error && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{error}</p>}
+        {note && <p role="status" className="text-sm text-emerald-700 dark:text-emerald-400">{note}</p>}
+      </div>
+    </Panel>
   );
 }
 

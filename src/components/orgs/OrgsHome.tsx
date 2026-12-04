@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { sendEmailVerification } from 'firebase/auth';
 import { Building2, ChevronRight, KeyRound, MailCheck, Plus } from 'lucide-react';
@@ -7,6 +7,8 @@ import { EmptyState, Panel, PanelHeader, btnPrimary, btnSecondary, inputCls } fr
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { useAuth } from '@/contexts/AuthContext';
 import * as o from '@/data/orgsRepo';
+import { joinByEmailDomain } from '@/data/orgsDomains';
+import { INVITE_TOKEN_KEY } from '@/lib/orgInvite';
 import { useDataContext, useMyInvites, useMyOrgs } from '@/hooks/useOrgs';
 import { formatFirebaseError } from '@/lib/authErrors';
 import { ROLE_LABEL } from '@/lib/orgLogic';
@@ -30,11 +32,27 @@ export default function OrgsHome() {
   const [, setTick] = useState(0);
   const [acting, setActing] = useState<string | null>(null);
   const [actError, setActError] = useState('');
+  const [joinNote, setJoinNote] = useState('');
 
   // Invitations need a verified address. The flag is read on each render; "I have verified" reloads it.
   const verified = !!auth.currentUser?.emailVerified;
   const needsVerify = !!user?.email && !verified;
   const displayName = user?.displayName || user?.name || 'Member';
+
+  // An invitation link opened while signed out waits in this tab. Once the person is signed in, finish it here.
+  useEffect(() => {
+    if (user && sessionStorage.getItem(INVITE_TOKEN_KEY)) navigate('/orgs/invite', { replace: true });
+    // `navigate` is stable for the life of the page.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user]);
+
+  // A verified company address joins its organization by itself, when its owners turned that on. Quiet when nothing matches.
+  useEffect(() => {
+    if (!c || !verified) return;
+    joinByEmailDomain()
+      .then((r) => { if (r.joined) setJoinNote('You joined an organization that uses your company email address.'); })
+      .catch(() => undefined);
+  }, [c, verified]);
 
   const resend = async () => {
     if (!auth.currentUser) return;
@@ -106,6 +124,8 @@ export default function OrgsHome() {
         <p className="text-sm text-slate-500 dark:text-slate-400">
           An organization is a shared workspace with its own departments, teams, projects and people. Your personal tasks are not changed.
         </p>
+
+        {joinNote && <p role="status" className="text-sm text-emerald-700 dark:text-emerald-400">{joinNote}</p>}
 
         {needsVerify && (
           <section role="region" aria-label="Verify your email" className="space-y-3 rounded-xl border border-amber-300/60 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-400/25 dark:bg-amber-400/10 dark:text-amber-200">

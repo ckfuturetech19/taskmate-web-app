@@ -23,6 +23,8 @@ import {
 } from '@/lib/orgLogic';
 import { toast } from '@/hooks/use-toast';
 import { useOrg } from './orgContext';
+import { useOrgPro } from './PlanNotes';
+import { attachmentLimitBytes } from '@/lib/orgLimits';
 import { Avatar, Field, PriorityBadge, select, StatusBadge } from './shared';
 import { friendly, shortDate } from './format';
 import { useNow } from './useNow';
@@ -53,6 +55,7 @@ export default function TaskSheet({ task, project, tasks, sections, onClose }: P
 
 function TaskBody({ task, project, tasks, sections, onDeleted }: Omit<Props, 'onClose'> & { task: o.OrgTask; onDeleted: () => void }) {
   const { orgId, role, uid, staff, members, memberName, timeTrackingOn, policy } = useOrg();
+  const pro = useOrgPro();
   const c = useDataContext();
   const manages = canManageProject(role, project, uid);
   const assignee = task.assigneeIds.includes(uid);
@@ -234,7 +237,7 @@ function TaskBody({ task, project, tasks, sections, onDeleted }: Omit<Props, 'on
             </div>
           </Field>
           <Field id="t-est" text="Estimate" hint="For example 1h 30m, 90 or 2h. Actual time comes from the timer and manual entries.">
-            <input id="t-est" value={estimate} disabled={!canEdit} onChange={(e) => setEstimate(e.target.value)} onBlur={saveEstimate} placeholder="e.g. 2h" className={inputCls} />
+            <input id="t-est" value={estimate} disabled={!canMove} onChange={(e) => setEstimate(e.target.value)} onBlur={saveEstimate} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} placeholder="e.g. 2h" className={inputCls} />
           </Field>
           <Field id="t-team" text="Assigning team" hint="Leave this on the project's team unless another team does this task.">
             <select id="t-team" value={task.teamId ?? ''} disabled={!canEdit || busy} onChange={(e) => patch({ teamId: e.target.value || null })} className={select}>
@@ -344,7 +347,7 @@ function TaskBody({ task, project, tasks, sections, onDeleted }: Omit<Props, 'on
         {canMove && (
           <div className="space-y-3">
             <LinkAdd disabled={busy} onAdd={(name, url) => run('Could not add the link', () => o.addAttachmentLink(c!, orgId, task.projectId, task.id, { name, url }))} />
-            <FileAdd disabled={busy} onPick={(file) => run('Could not attach the file', () => o.addAttachmentFile(c!, storage, orgId, task.projectId, task.id, file))} />
+            <FileAdd disabled={busy} limitBytes={attachmentLimitBytes(pro)} onPick={(file) => run('Could not attach the file', () => o.addAttachmentFile(c!, storage, orgId, task.projectId, task.id, file, attachmentLimitBytes(pro)))} />
           </div>
         )}
       </Section>
@@ -502,7 +505,7 @@ async function saveFile(att: o.Attachment) {
 }
 
 /** Picks a file for a task. The type and size are checked here first; the upload is checked again by Storage. */
-function FileAdd({ disabled, onPick }: { disabled?: boolean; onPick: (file: File) => unknown }) {
+function FileAdd({ disabled, onPick, limitBytes }: { disabled?: boolean; onPick: (file: File) => unknown; limitBytes: number }) {
   const [problem, setProblem] = useState('');
   return (
     <div className="space-y-1">
@@ -519,13 +522,13 @@ function FileAdd({ disabled, onPick }: { disabled?: boolean; onPick: (file: File
             const file = e.target.files?.[0];
             e.target.value = '';
             if (!file) return;
-            const reason = attachmentProblem(file);
+            const reason = attachmentProblem(file, limitBytes);
             setProblem(reason ?? '');
             if (!reason) void onPick(file);
           }}
         />
       </label>
-      <p className="text-[12px] text-slate-500 dark:text-slate-400">Up to 10 MB: PDF, image, Word, Excel, PowerPoint, text or CSV.</p>
+      <p className="text-[12px] text-slate-500 dark:text-slate-400">Up to {Math.round(limitBytes / (1024 * 1024))} MB: PDF, image, Word, Excel, PowerPoint, text or CSV.</p>
       {problem && <p role="alert" className="text-[12px] text-[#c02650] dark:text-[#ff8aa0]">{problem}</p>}
     </div>
   );
