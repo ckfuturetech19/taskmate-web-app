@@ -22,7 +22,7 @@ import DirectoryPage from './DirectoryPage';
 import EmployeePage from './EmployeePage';
 import LeavePage from './LeavePage';
 import LeaveCalendarPage from './LeaveCalendarPage';
-import AttendancePage from './AttendancePage';
+import TodayPage from './TodayPage';
 import ChatPage from './ChatPage';
 import TimesheetPage from './TimesheetPage';
 import PlanPage from './PlanPage';
@@ -43,7 +43,7 @@ const TABS = [
   { to: 'directory', label: 'Directory', gate: 'staff' },
   { to: 'leave', label: 'Leave', gate: 'staff' },
   { to: 'leave-calendar', label: 'Team calendar', gate: 'staff' },
-  { to: 'attendance', label: 'Attendance', gate: 'staff' },
+  { to: 'attendance', label: 'Today', gate: 'staff' },
   { to: 'timesheet', label: 'Timesheet', gate: 'staff' },
   { to: 'plan', label: 'Plan', gate: 'staff' },
   { to: 'reports', label: 'Reports', gate: 'reports' },
@@ -144,7 +144,7 @@ export default function OrgShell() {
             <Route path="directory/:uid" element={ctx.staff ? <EmployeePage /> : <Navigate to={base} replace />} />
             <Route path="leave" element={ctx.staff ? <LeavePage /> : <Navigate to={base} replace />} />
             <Route path="leave-calendar" element={ctx.staff ? <LeaveCalendarPage /> : <Navigate to={base} replace />} />
-            <Route path="attendance" element={ctx.staff ? <AttendancePage /> : <Navigate to={base} replace />} />
+            <Route path="attendance" element={ctx.staff ? <TodayPage /> : <Navigate to={base} replace />} />
             <Route path="timesheet" element={ctx.staff ? <TimesheetPage /> : <Navigate to={base} replace />} />
             <Route path="plan" element={ctx.staff ? <PlanPage /> : <Navigate to={base} replace />} />
             <Route path="reports" element={canSeeReports(ctx.role) ? <ReportsPage /> : <Navigate to={base} replace />} />

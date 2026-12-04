@@ -1,10 +1,10 @@
 import { Link } from 'react-router-dom';
 import { Activity, Briefcase, ListChecks, Users } from 'lucide-react';
 import { EmptyState, Panel, PanelHeader, btnSecondary } from '@/components/app/kit';
-import { useAbsences, useActivity, useAssignedToMe, useEmployees, useLeaveQueue, useMyAttendance, useProjects } from '@/hooks/useOrgs';
+import { useAbsences, useActivity, useAssignedToMe, useEmployees, useLeaveQueue, useMyEntries, useProjects } from '@/hooks/useOrgs';
 import { useProjectProgress } from '@/hooks/useProjectProgress';
 import { BUCKET_LABEL, countBuckets, taskBucket, sortTasks, ymd, type TaskBucket } from '@/lib/orgLogic';
-import { countedMinutes, formatMinutes } from '@/lib/orgAttendance';
+import { formatMinutes } from '@/lib/orgAttendance';
 import { absencesOn } from '@/lib/orgLeave';
 import { mondayOf, weekDays } from '@/lib/orgPlan';
 import { useOrg } from './orgContext';
@@ -28,9 +28,9 @@ export default function OrgDashboard() {
   // Owners and admins see every pending request; a manager sees the requests of the people who report to them.
   const reportUids = employees.data.filter((e) => e.reportingManagerId === uid && e.status === 'active').map((e) => e.uid);
   const queue = useLeaveQueue(orgId, everyone ? 'all' : reportUids, approver && (everyone || reportUids.length > 0));
-  const attendance = useMyAttendance(orgId, staff);
+  const myEntries = useMyEntries(orgId, week[0], week[week.length - 1], staff);
   const absences = useAbsences(orgId, String(now.getFullYear()), staff);
-  const clockedThisWeek = attendance.data.reduce((sum, r) => sum + (week.includes(r.date) ? countedMinutes(r, today, now) : 0), 0);
+  const trackedThisWeek = myEntries.data.reduce((sum, e) => sum + e.minutes, 0);
   const outToday = absencesOn(absences.data, today).length;
   const toApprove = queue.data.filter((r) => r.status === 'pending').length;
   const overBudget = projects.data.filter((p) => p.budgetMinutes !== null && (progress[p.id]?.logged ?? 0) > p.budgetMinutes).length;
@@ -53,7 +53,7 @@ export default function OrgDashboard() {
 
         {staff && (
           <section aria-label="This week" className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            <Stat label="Clocked this week" value={attendance.loading ? '…' : formatMinutes(clockedThisWeek)} />
+            <Stat label="Tracked this week" value={myEntries.loading ? '…' : formatMinutes(trackedThisWeek)} />
             <Stat label="Out today" value={absences.loading ? '…' : outToday} />
             <Stat label="Over budget" value={projects.loading ? '…' : overBudget} tone={overBudget > 0 ? 'warn' : undefined} />
             {approver && <Stat label="Leave to approve" value={queue.loading ? '…' : toApprove} tone={toApprove > 0 ? 'warn' : undefined} />}
