@@ -58,7 +58,7 @@ const DefaultMock = () => (
     </MockCard>
     <div className="rounded-2xl border border-dashed border-slate-300 p-5 text-[13px] text-slate-600 dark:border-white/15 dark:text-slate-400">
       <p className="font-semibold text-slate-900 dark:text-white">TaskMate on Android</p>
-      <p className="mt-1">Your tasks sync to the Android app. Get it on Google Play.</p>
+      <p className="mt-1">Your personal tasks sync to the Android app. Organizations are only on the web app. Get it on Google Play.</p>
       <a href={PLAY_STORE_URL} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex text-[13px] font-semibold text-[#6d48b8] underline dark:text-[#b79cff]">
         Open on Google Play
       </a>

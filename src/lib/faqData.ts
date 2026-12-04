@@ -21,6 +21,11 @@ export const faqs: FAQItem[] = [
       'TaskMate is available as an Android app on Google Play, as a web app you can open in any modern browser, and as a Windows desktop app. There is no iOS app yet, but the web app works on iPhone and iPad.',
   },
   {
+    question: 'Can I manage an organization in the Android app?',
+    answer:
+      'No. The Android app is for personal task management: your own tasks, reminders, notes, milestones and personal teams. Organizations, with their people, departments, projects, leave, attendance, chat and Org Pro billing, are on the web app only.',
+  },
+  {
     question: 'How does TaskMate turn what I type into a task?',
     answer:
       'The preview on this page reads dates, times, repeats, reminders and priority from everyday sentences, right in your browser. In the Android app you can also speak a task. AI features, such as the AI Coach and task suggestions, send the text you ask about to Google Gemini. Free accounts have a limited number of AI Coach chats.',

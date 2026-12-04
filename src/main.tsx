@@ -3,6 +3,23 @@ import App from "./App.tsx";
 import ErrorBoundary from "./components/ErrorBoundary.tsx";
 import "./index.css";
 
+// After a new deploy, a tab opened before it can still ask for chunk files that no longer exist. The server answers
+// those with the app's HTML, so the import fails ("Failed to fetch dynamically imported module"). Reload once to get
+// the current build. The timestamp stops a reload loop if the file is missing for good.
+const CHUNK_RELOAD_KEY = "taskmate-chunk-reload-at";
+window.addEventListener("vite:preloadError", (event) => {
+  try {
+    const last = Number(sessionStorage.getItem(CHUNK_RELOAD_KEY) ?? 0);
+    if (Date.now() - last < 60_000) return;
+    sessionStorage.setItem(CHUNK_RELOAD_KEY, String(Date.now()));
+  } catch {
+    // Storage is blocked, so a reload could loop. Let the error screen show instead.
+    return;
+  }
+  event.preventDefault();
+  window.location.reload();
+});
+
 const rootEl = document.getElementById("root")!;
 const app = (
   <ErrorBoundary>

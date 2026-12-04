@@ -4,7 +4,7 @@ import { Container, Section, SectionHead, Reveal, LINKS } from './primitives';
 
 const PlatformsSection = () => {
   const items = [
-    { icon: Smartphone, name: 'Android', status: 'Available', body: 'The full app with voice tasks, widgets and reminders.', cta: 'Get it on Google Play', href: LINKS.playStore, external: true },
+    { icon: Smartphone, name: 'Android', status: 'Available', body: 'Personal tasks, reminders, notes and milestones, with voice tasks and widgets. Organizations are on the web.', cta: 'Get it on Google Play', href: LINKS.playStore, external: true },
     { icon: Globe, name: 'Web app', status: 'Available', body: 'Use TaskMate in any modern browser. Sign in and your tasks are there.', cta: 'Open the web app', href: LINKS.web, external: false },
     { icon: Monitor, name: 'Windows', status: 'Available', body: 'A desktop app for Windows, with the same tasks and reminders.', cta: 'Download for Windows', href: LINKS.windows, external: true, download: true },
     { icon: Apple, name: 'iPhone and iPad', status: 'Not yet', body: 'We do not have an iOS app yet. Use the web app on iPhone in the meantime.', cta: '', href: '', external: false },
