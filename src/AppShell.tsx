@@ -13,6 +13,7 @@ import { EntitlementProvider } from "@/contexts/EntitlementContext";
 import { UpgradeGateProvider } from "@/components/premium/UpgradeGate";
 import { FocusProvider } from "@/contexts/FocusContext";
 import AnalyticsProvider from "@/contexts/AnalyticsContext";
+import LegalGate from "@/components/legal/LegalGate";
 import { initializeServiceWorkerHandler } from "@/lib/serviceWorkerHandler";
 import { WorkspaceProvider } from "@/providers/WorkspaceProvider";
 import ProtectedRoute from "@/components/ProtectedRoute";
@@ -182,6 +183,7 @@ const AppShell = () => {
     <MotionConfig reducedMotion="user">
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
+        <LegalGate>
         <WorkspaceProvider>
           <EntitlementProvider>
           <PremiumProvider>
@@ -203,6 +205,7 @@ const AppShell = () => {
           </PremiumProvider>
           </EntitlementProvider>
         </WorkspaceProvider>
+        </LegalGate>
       </AuthProvider>
     </QueryClientProvider>
     </MotionConfig>
