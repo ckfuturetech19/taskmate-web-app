@@ -75,7 +75,7 @@ function EmployeeProfile({ uid }: { uid: string }) {
     .sort((a, b) => a.name.localeCompare(b.name));
 
   return (
-    <div className="max-w-3xl space-y-5">
+    <div className="w-full space-y-5">
       <BackLink orgId={orgId} />
 
       <header className="flex flex-wrap items-center gap-3">

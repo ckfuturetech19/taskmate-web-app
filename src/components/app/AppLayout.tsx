@@ -285,7 +285,7 @@ const AppLayout = ({ children, title, actions, isZenMode, fullBleed }: AppLayout
           </div>
         </header>
 
-        <main id="main" className={cn(fullBleed ? '' : orgMode ? 'mx-auto w-full max-w-[1360px] px-4 py-6 sm:px-6 sm:py-8' : 'mx-auto w-full max-w-[1120px] px-4 py-6 sm:px-6 sm:py-8')}>{children}</main>
+        <main id="main" className={cn(fullBleed ? '' : 'w-full px-4 py-6 sm:px-6 sm:py-8')}>{children}</main>
       </div>
 
       <Sheet open={drawer} onOpenChange={setDrawer}>

@@ -102,7 +102,7 @@ export default function OrgProBuyPage() {
 
   return (
     <AppLayout title="Start Org Pro">
-      <div className="mx-auto max-w-2xl space-y-5">
+      <div className="w-full space-y-5">
         <Panel>
           <PanelHeader title={created ? 'Organization created' : 'Your organization'} />
           {created ? (
