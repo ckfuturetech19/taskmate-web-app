@@ -52,30 +52,6 @@ The service worker uses `public/firebase-config.js` which is automatically updat
 2. Add all `VITE_*` variables
 3. Redeploy
 
-### Netlify
-1. Go to your site dashboard on [Netlify](https://app.netlify.com/)
-2. Navigate to **Site Settings** (gear icon in the top menu)
-3. Click on **Environment variables** in the left sidebar
-4. Click **Add a variable** button
-5. Add each variable one by one:
-   - **Key:** `VITE_FIREBASE_API_KEY` → **Value:** (your Firebase API key)
-   - **Key:** `VITE_FIREBASE_AUTH_DOMAIN` → **Value:** (your auth domain)
-   - **Key:** `VITE_FIREBASE_PROJECT_ID` → **Value:** (your project ID)
-   - **Key:** `VITE_FIREBASE_STORAGE_BUCKET` → **Value:** (your storage bucket)
-   - **Key:** `VITE_FIREBASE_MESSAGING_SENDER_ID` → **Value:** (your messaging sender ID)
-   - **Key:** `VITE_FIREBASE_APP_ID` → **Value:** (your app ID)
-   - **Key:** `VITE_FIREBASE_MEASUREMENT_ID` → **Value:** (your measurement ID)
-   - **Key:** `VITE_FIREBASE_VAPID_KEY` → **Value:** (your VAPID key)
-6. For each variable, you can set it for:
-   - **All scopes** (recommended for most cases)
-   - **Production** only
-   - **Deploy previews** only
-   - **Branch deploys** only
-7. After adding all variables, go to **Deploys** tab
-8. Click **Trigger deploy** → **Deploy site** to rebuild with the new environment variables
-
-**Note:** Netlify will automatically use these variables during the build process. Make sure to rebuild after adding them.
-
 ### GitHub Actions / Other CI/CD
 1. Add environment variables as secrets in your repository settings
 2. Reference them in your workflow files

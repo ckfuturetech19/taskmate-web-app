@@ -4,6 +4,28 @@
     "public": "dist",
     "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
     "predeploy": ["npm run build"],
+    "redirects": [
+      {
+        "source": "/download/windows",
+        "destination": "https://firebasestorage.googleapis.com/v0/b/taskmate-e7cc9.firebasestorage.app/o/desktop%2F1.1.3%2FTaskMate-Setup-1.1.3.exe?alt=media&token=82eace0e-5e0b-48be-a866-68642ae8caed",
+        "type": 302
+      },
+      {
+        "source": "/desktop/latest.yml",
+        "destination": "https://firebasestorage.googleapis.com/v0/b/taskmate-e7cc9.firebasestorage.app/o/desktop%2Flatest.yml?alt=media&token=50f9749d-e1cb-4b4f-9126-99abf0bf9421",
+        "type": 302
+      },
+      {
+        "source": "/desktop/TaskMate-Setup-1.1.3.exe",
+        "destination": "https://firebasestorage.googleapis.com/v0/b/taskmate-e7cc9.firebasestorage.app/o/desktop%2F1.1.3%2FTaskMate-Setup-1.1.3.exe?alt=media&token=82eace0e-5e0b-48be-a866-68642ae8caed",
+        "type": 302
+      },
+      {
+        "source": "/desktop/TaskMate-Setup-1.1.3.exe.blockmap",
+        "destination": "https://firebasestorage.googleapis.com/v0/b/taskmate-e7cc9.firebasestorage.app/o/desktop%2F1.1.3%2FTaskMate-Setup-1.1.3.exe.blockmap?alt=media&token=0463a57d-715d-41cf-b459-b9e140b53e9d",
+        "type": 302
+      }
+    ],
     "rewrites": [
       { "source": "/.well-known/security.txt", "destination": "/security.txt" },
       { "source": "**", "destination": "/index.html" }

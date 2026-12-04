@@ -62,7 +62,7 @@ None at runtime. Dev-only tooling used outside the project (Lighthouse, puppetee
 ## Production deployment checklist
 
 1. Run `npm run build` (it now also prerenders) and confirm `dist/index.html` contains `<template id="static-landing">`.
-2. Confirm the host rewrite `/* -> /index.html` (Netlify config already has it) so `/auth` and app routes still work.
+2. Confirm the host rewrite `/* -> /index.html` (firebase.json already has it) so `/auth` and app routes still work.
 3. **Do not set `VITE_USE_AUTH_EMULATOR` in production.** Without it the emulator code path is inert.
 4. Deploy, then sign in with a real account yourself, in both a fresh browser and one with an existing session. Check: redirect to `/dashboard`, sign-out, a protected URL while signed out (should land on `/auth` and return afterwards).
 5. Check **password reset** with a real mailbox, including the Firebase-hosted reset page and the sender/template wording.

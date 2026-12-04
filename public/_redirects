@@ -1,9 +1,0 @@
-# Windows app downloads (Firebase Storage). Update the URLs on every release.
-# These must come BEFORE the catch-all, otherwise the site returns the HTML page instead of the file.
-/download/windows  https://firebasestorage.googleapis.com/v0/b/taskmate-e7cc9.firebasestorage.app/o/desktop%2F1.1.3%2FTaskMate-Setup-1.1.3.exe?alt=media&token=82eace0e-5e0b-48be-a866-68642ae8caed  302!
-/desktop/latest.yml  https://firebasestorage.googleapis.com/v0/b/taskmate-e7cc9.firebasestorage.app/o/desktop%2Flatest.yml?alt=media&token=50f9749d-e1cb-4b4f-9126-99abf0bf9421  302!
-/desktop/TaskMate-Setup-1.1.3.exe  https://firebasestorage.googleapis.com/v0/b/taskmate-e7cc9.firebasestorage.app/o/desktop%2F1.1.3%2FTaskMate-Setup-1.1.3.exe?alt=media&token=82eace0e-5e0b-48be-a866-68642ae8caed  302!
-/desktop/TaskMate-Setup-1.1.3.exe.blockmap  https://firebasestorage.googleapis.com/v0/b/taskmate-e7cc9.firebasestorage.app/o/desktop%2F1.1.3%2FTaskMate-Setup-1.1.3.exe.blockmap?alt=media&token=0463a57d-715d-41cf-b459-b9e140b53e9d  302!
-
-# Single-page app: every other route serves index.html
-/*  /index.html  200
