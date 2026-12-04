@@ -17,6 +17,7 @@ import { markSignedOut, setSessionHint } from '@/lib/sessionHint';
 import { rememberProvider } from '@/lib/lastProvider';
 import { auth, db, googleProvider } from '@/lib/firebase';
 import { formatFirebaseError } from '@/lib/authErrors';
+import { ensureUserDoc } from '@/data/userDoc';
 import { fcmService } from '@/services/fcmService';
 // [LEGACY API - COMMENTED OUT FOR FIREBASE MIGRATION]
 // import api from '@/services/apiService';
@@ -151,6 +152,11 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         setUser(baseUser);
         setLoading(false);
         setProfileReady(false);
+
+        // Entitlements are read from users/{uid}; without it every write is refused as unverified. Creates it once with no plan fields (a Free account), never waits on it.
+        ensureUserDoc(db, firebaseUser.uid, { email: firebaseUser.email, displayName: firebaseUser.displayName }).catch((err) =>
+          console.warn('Could not create the account document:', err),
+        );
 
         // Best-effort sync with Firestore user_profiles. A 4 second cap keeps a slow or offline read from holding the app.
         try {
