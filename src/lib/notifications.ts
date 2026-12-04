@@ -4,7 +4,14 @@
  * (user_notifications/{uid}/items/{id}).
  */
 
-export const NOTIFICATION_TYPES = ['task.assigned', 'task.completed'] as const;
+export const NOTIFICATION_TYPES = [
+  'task.assigned',
+  'task.completed',
+  'member.joined',
+  'invite.received',
+  'invite.accepted',
+  'invite.declined',
+] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
 export const NOTIFICATION_TITLE_MAX = 120;

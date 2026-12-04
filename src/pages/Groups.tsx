@@ -63,11 +63,11 @@ const Groups = () => {
   );
 
   return (
-    <AppLayout title="Groups" actions={actions}>
+    <AppLayout title="Teams" actions={actions}>
       <div className="space-y-4">
         {!membershipsAvailable && (
           <p role="status" className="rounded-lg border border-slate-200 bg-white px-4 py-3 text-[13px] leading-relaxed text-slate-600 dark:border-white/10 dark:bg-[#12121a] dark:text-slate-400">
-            Showing the groups you own. Groups you joined are listed in the Android app for now.
+            Showing the teams you own. Teams you joined are listed in the Android app for now.
           </p>
         )}
         {error ? (
@@ -76,7 +76,7 @@ const Groups = () => {
           <Panel><SkeletonRows rows={3} /></Panel>
         ) : groups.length === 0 ? (
           <Panel>
-            <EmptyState icon={Users} title="No groups yet" body="Groups let you share tasks with family, friends or a team. Create one, or join with an invite code. They sync with the TaskMate Android app." action={<div className="flex gap-2">{actions}</div>} />
+            <EmptyState icon={Users} title="No teams yet" body="Teams let you share tasks with family, friends or a team. Create one, or join with an invite code. They sync with the TaskMate Android app." action={<div className="flex gap-2">{actions}</div>} />
           </Panel>
         ) : (
           <Panel>

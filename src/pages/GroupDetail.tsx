@@ -125,8 +125,8 @@ const GroupDetail = () => {
 
   if (!groupsLoading && !group) {
     return (
-      <AppLayout title="Group">
-        <Panel><EmptyState icon={ListChecks} title="Group not found" body="It may have been deleted, or you are no longer a member." action={<Link to="/groups" className={btnSecondary}>Back to groups</Link>} /></Panel>
+      <AppLayout title="Team">
+        <Panel><EmptyState icon={ListChecks} title="Team not found" body="It may have been deleted, or you are no longer a member." action={<Link to="/groups" className={btnSecondary}>Back to groups</Link>} /></Panel>
       </AppLayout>
     );
   }
@@ -140,7 +140,7 @@ const GroupDetail = () => {
   const filtersActive = query.trim() !== '' || filter !== 'all';
 
   return (
-    <AppLayout title={group?.name ?? 'Group'} actions={addBtn}>
+    <AppLayout title={group?.name ?? 'Team'} actions={addBtn}>
       <div className="space-y-6">
         <Link to="/groups" className="inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"><ArrowLeft className="h-4 w-4" aria-hidden="true" /> All groups</Link>
 
@@ -153,9 +153,9 @@ const GroupDetail = () => {
               </p>
               <div className="ml-auto flex gap-2">
                 {isOwner ? (
-                  <button type="button" className={btnSecondary} onClick={() => setConfirm('delete')}><Trash2 className="h-4 w-4" aria-hidden="true" /> Delete group</button>
+                  <button type="button" className={btnSecondary} onClick={() => setConfirm('delete')}><Trash2 className="h-4 w-4" aria-hidden="true" /> Delete team</button>
                 ) : (
-                  <button type="button" className={btnSecondary} onClick={() => setConfirm('leave')}><LogOut className="h-4 w-4" aria-hidden="true" /> Leave group</button>
+                  <button type="button" className={btnSecondary} onClick={() => setConfirm('leave')}><LogOut className="h-4 w-4" aria-hidden="true" /> Leave team</button>
                 )}
               </div>
             </div>
@@ -206,11 +206,11 @@ const GroupDetail = () => {
             </div>
 
             {tasks.error ? (
-              <ErrorNotice title="Could not load the group's tasks" body={tasks.error.message} />
+              <ErrorNotice title="Could not load the team's tasks" body={tasks.error.message} />
             ) : tasks.loading ? (
               <Panel><SkeletonRows rows={3} /></Panel>
             ) : tasks.tasks.length === 0 ? (
-              <Panel><EmptyState icon={ListChecks} title="No shared tasks yet" body="Add a task and everyone in the group sees it, here and in the app." action={addBtn} /></Panel>
+              <Panel><EmptyState icon={ListChecks} title="No shared tasks yet" body="Add a task and everyone in the team sees it, here and in the app." action={addBtn} /></Panel>
             ) : visible.length === 0 ? (
               <Panel><EmptyState icon={Search} title="No tasks match" body="Try another word, or show all tasks." action={filtersActive ? <button type="button" className={btnSecondary} onClick={() => { setQuery(''); setFilter('all'); }}>Clear search</button> : undefined} /></Panel>
             ) : (
@@ -260,7 +260,7 @@ const GroupDetail = () => {
                     <tbody>
                       {people.map((m) => {
                         const me = m.userId === user?.id;
-                        const name = m.displayName || (me ? user?.displayName : '') || (m.role === 'OWNER' ? 'Group owner' : 'Member');
+                        const name = m.displayName || (me ? user?.displayName : '') || (m.role === 'OWNER' ? 'Team owner' : 'Member');
                         const s = stats.get(m.userId) ?? { assigned: 0, overdue: 0 };
                         return (
                           <tr key={m.userId} className="border-b border-slate-100 last:border-0 dark:border-white/5" data-testid="member-row">
@@ -310,7 +310,7 @@ const GroupDetail = () => {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={() => { const c = confirm; setConfirm(null); void run(async () => { if (c === 'delete') await deleteGroup(ctx, groupId!); else await leaveGroup(ctx, groupId!); navigate('/groups'); }, c === 'delete' ? 'Could not delete the group' : 'Could not leave the group'); }}>{confirm === 'delete' ? 'Delete group' : 'Leave group'}</AlertDialogAction>
+            <AlertDialogAction onClick={() => { const c = confirm; setConfirm(null); void run(async () => { if (c === 'delete') await deleteGroup(ctx, groupId!); else await leaveGroup(ctx, groupId!); navigate('/groups'); }, c === 'delete' ? 'Could not delete the group' : 'Could not leave the group'); }}>{confirm === 'delete' ? 'Delete team' : 'Leave team'}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

@@ -39,15 +39,15 @@ const CreateGroupDialog = ({ open, onOpenChange, onCreateGroup }: CreateGroupDia
         </button>
 
         <DialogHeader className="p-0 mb-4">
-          <DialogTitle className="text-[20px] font-semibold text-[var(--text-primary)]">Create New Group</DialogTitle>
+          <DialogTitle className="text-[20px] font-semibold text-[var(--text-primary)]">Create New Team</DialogTitle>
           <DialogDescription className="text-[14px] text-[var(--text-muted)] mt-1">
-            Create a collaborative group to coordinate tasks with your team.
+            Create a team to coordinate tasks together.
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4 py-2">
           <div className="space-y-1.5">
-            <Label htmlFor="groupName" className="text-[13px] font-semibold text-[var(--text-secondary)]">Group Name</Label>
+            <Label htmlFor="groupName" className="text-[13px] font-semibold text-[var(--text-secondary)]">Team Name</Label>
             <Input
               id="groupName"
               value={name}
@@ -75,7 +75,7 @@ const CreateGroupDialog = ({ open, onOpenChange, onCreateGroup }: CreateGroupDia
             disabled={!name.trim()} 
             className="rounded-full h-10 bg-[var(--brand-gradient)] text-white hover:brightness-105 shadow-sm text-[13px] font-semibold px-6 min-w-[120px]"
           >
-            Create Group
+            Create Team
           </Button>
         </DialogFooter>
       </DialogContent>

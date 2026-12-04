@@ -2,8 +2,9 @@ import { initializeApp, getApps, getApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider, connectAuthEmulator } from 'firebase/auth';
 import { getFirestore, connectFirestoreEmulator } from 'firebase/firestore';
 import { getStorage, connectStorageEmulator } from 'firebase/storage';
-import { getAnalytics, isSupported, Analytics } from 'firebase/analytics';
+import { getAnalytics, isSupported, setAnalyticsCollectionEnabled, Analytics } from 'firebase/analytics';
 import { firebaseConfig } from './firebase-config';
+import { analyticsAllowed, onConsentChange } from './consent';
 
 // Initialize Firebase App safely (HMR-safe)
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
@@ -39,22 +40,33 @@ googleProvider.setCustomParameters({
 googleProvider.addScope('profile');
 googleProvider.addScope('email');
 
-// Initialize Firebase Analytics only in supported browser environments
+// Firebase Analytics starts only after the visitor accepts analytics (lib/consent.ts). Until then nothing is collected.
 let analytics: Analytics | null = null;
-const analyticsReady: Promise<Analytics | null> =
-  typeof window !== 'undefined'
-    ? isSupported()
-        .then((supported) => {
-          if (supported) {
-            analytics = getAnalytics(app);
-            return analytics;
-          }
-          return null;
-        })
-        .catch(() => null)
-    : Promise.resolve(null);
+let analyticsStarted: Promise<Analytics | null> | null = null;
 
-export const getFirebaseAnalytics = () => analyticsReady;
+export const getFirebaseAnalytics = (): Promise<Analytics | null> => {
+  if (typeof window === 'undefined' || !analyticsAllowed()) return Promise.resolve(null);
+  analyticsStarted ??= isSupported()
+    .then((supported) => {
+      if (!supported) return null;
+      analytics = getAnalytics(app);
+      return analytics;
+    })
+    .catch(() => null);
+  return analyticsStarted;
+};
+
+// Accepting starts analytics; rejecting turns collection off for the page that is already open.
+onConsentChange((choice) => {
+  if (!choice.analytics) {
+    if (analytics) setAnalyticsCollectionEnabled(analytics, false);
+  } else if (analytics) {
+    setAnalyticsCollectionEnabled(analytics, true);
+  } else {
+    void getFirebaseAnalytics();
+  }
+});
+if (analyticsAllowed()) void getFirebaseAnalytics();
 
 export { app, auth, db, storage, googleProvider, analytics };
 export default app;

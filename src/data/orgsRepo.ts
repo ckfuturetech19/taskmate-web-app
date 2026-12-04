@@ -47,6 +47,7 @@ import { nextDueDay, nextStartDay, occurrenceId, repeatFromDoc, repeatProblem, t
 import { notifyPeople } from './notificationsRepo';
 import type { DataContext } from './guard';
 import { toIso } from './model';
+import { callOrgFunction } from './orgsCallable';
 
 /* ----------------------------------------------------------------- types */
 
@@ -69,8 +70,14 @@ export interface OrgDoc {
   /** Standard working day, overtime and budget limits. Read with defaults when the organization has none. */
   timePolicy: TimePolicy;
   createdAt: string;
+  /** Org Pro. Written only by the server (billing functions); clients cannot change it. */
+  plan: 'free' | 'org_pro';
+  /** When the paid Org Pro period ends (ISO), or null. */
+  planExpiresAt: string | null;
 }
 export interface OrgMember { uid: string; orgId: string; role: OrgRole; displayName: string; joinedAt: string }
+/** Whether an invitation's email went out. "not_configured" when no mail provider is set up yet. */
+export type InviteEmailStatus = 'pending' | 'sent' | 'not_configured' | 'failed';
 export interface OrgInvite {
   id: string;
   orgId: string;
@@ -81,6 +88,9 @@ export interface OrgInvite {
   invitedBy: string;
   invitedByName: string;
   createdAt: string;
+  /** When the invitation stops working (ISO). Empty for an invitation made before expiry existed: it stays until answered. */
+  expiresAt: string;
+  emailStatus: InviteEmailStatus;
 }
 export interface JoinCode { code: string; orgId: string; role: OrgRole; expiresAt: string; createdBy: string; createdAt: string }
 /** A department. `parentId` is set for a subdepartment (one level under a top-level department); null for a top-level one. */
@@ -168,6 +178,8 @@ export const orgFromDoc = (id: string, d: Raw): OrgDoc => ({
   timeTrackingEnabled: d.timeTrackingEnabled !== false,
   timePolicy: resolveTimePolicy(d.timePolicy),
   createdAt: toIso(d.createdAt) ?? new Date(0).toISOString(),
+  plan: d.plan === 'org_pro' ? 'org_pro' : 'free',
+  planExpiresAt: toIso(d.planExpiresAt) ?? null,
 });
 
 export const memberFromDoc = (uid: string, d: Raw): OrgMember => ({
@@ -188,6 +200,8 @@ export const inviteFromDoc = (id: string, d: Raw, orgId: string): OrgInvite => (
   invitedBy: str(d.invitedBy),
   invitedByName: str(d.invitedByName),
   createdAt: toIso(d.createdAt) ?? '',
+  expiresAt: toIso(d.expiresAt) ?? '',
+  emailStatus: oneOf(d.emailStatus, ['pending', 'sent', 'not_configured', 'failed'] as const, 'pending'),
 });
 
 export const departmentFromDoc = (id: string, d: Raw): Department => ({ id, name: str(d.name, 'Untitled department'), description: str(d.description), managerIds: strList(d.managerIds), parentId: strOrNull(d.parentId) });
@@ -279,7 +293,8 @@ function listen<T>(q: ReturnType<typeof query>, map: (id: string, data: Raw, ref
 
 /* ----------------------------------------------------------------- reads */
 
-export interface MyMembership { org: OrgDoc; role: OrgRole }
+/** One organization you belong to. `joinedAt` is when you joined it (ISO), used to open the first one you joined. */
+export interface MyMembership { org: OrgDoc; role: OrgRole; joinedAt: string }
 
 /**
  * Every organization you belong to, live. Memberships are found with the collection-group query on
@@ -288,6 +303,7 @@ export interface MyMembership { org: OrgDoc; role: OrgRole }
 export function subscribeMyOrganizations(c: DataContext, onData: (rows: MyMembership[]) => void, onError: (e: Error) => void): Unsubscribe {
   const orgs = new Map<string, OrgDoc>();
   const roles = new Map<string, OrgRole>();
+  const joined = new Map<string, string>();
   const orgUnsubs = new Map<string, Unsubscribe>();
   let ready = false;
 
@@ -295,7 +311,7 @@ export function subscribeMyOrganizations(c: DataContext, onData: (rows: MyMember
     if (!ready) return;
     const rows = [...roles.entries()]
       .filter(([id]) => orgs.has(id))
-      .map(([id, role]) => ({ org: orgs.get(id)!, role }))
+      .map(([id, role]) => ({ org: orgs.get(id)!, role, joinedAt: joined.get(id) ?? '' }))
       .sort((a, b) => a.org.name.localeCompare(b.org.name));
     onData(rows);
   };
@@ -310,7 +326,9 @@ export function subscribeMyOrganizations(c: DataContext, onData: (rows: MyMember
         const orgId = d.ref.parent.parent?.id;
         if (!orgId) continue;
         seen.add(orgId);
-        roles.set(orgId, memberFromDoc(c.uid, d.data(EST) as Raw).role);
+        const member = memberFromDoc(c.uid, d.data(EST) as Raw);
+        roles.set(orgId, member.role);
+        joined.set(orgId, member.joinedAt);
         if (!orgUnsubs.has(orgId)) {
           orgUnsubs.set(orgId, onSnapshot(orgRef(c, orgId), (o) => {
             if (o.exists()) orgs.set(orgId, orgFromDoc(orgId, o.data(EST) as Raw)); else { orgs.delete(orgId); roles.delete(orgId); }
@@ -577,34 +595,19 @@ export async function updateOrganization(c: DataContext, orgId: string, patch: {
   await updateDoc(orgRef(c, orgId), data);
 }
 
-/** Join with a code. The rules check the code (organization, role, expiry); the role is the code's role. */
+/**
+ * Join with a code. The server checks the code (organization, role, expiry) and the organization's seat limit, and counts
+ * the seat in the same step, so two people joining at once cannot both take the last free seat.
+ */
 export async function joinWithCode(c: DataContext, rawCode: string, displayName: string): Promise<string> {
+  if (!c.uid) throw new Error('Sign in first.');
   const code = normalizeInviteCode(rawCode);
   if (!isValidInviteCode(code)) throw new Error('An invite code has 8 letters and numbers.');
-  const codeSnap = await getDoc(doc(c.db, 'org_invites', code));
-  if (!codeSnap.exists()) throw new Error('No organization has that invite code.');
-  const data = codeSnap.data(EST) as Raw;
-  const expires = toIso(data.expiresAt);
-  if (!expires || new Date(expires).getTime() <= Date.now()) throw new Error('That invite code has expired. Ask for a new one.');
-  const orgId = str(data.orgId);
-  const role = oneOf(data.role, ORG_ROLES, 'member');
-  // Non-members cannot read membership records, so a denied read here just means "not a member yet".
-  const existing = await getDoc(doc(membersCol(c, orgId), c.uid)).catch(() => null);
-  if (existing?.exists()) return orgId; // already a member: nothing to write
-  try {
-    await setDoc(doc(membersCol(c, orgId), c.uid), {
-      userId: c.uid,
-      orgId,
-      role,
-      displayName: displayName.trim().slice(0, 80),
-      joinedAt: serverTimestamp(),
-      joinedVia: 'code',
-      inviteCode: code,
-    });
-  } catch {
-    throw new Error('Could not join with that code. You may already be a member; if not, ask for a new code.');
-  }
-  return orgId;
+  const res = await callOrgFunction<{ orgId: string; alreadyMember: boolean }>('joinOrgByCode', {
+    code,
+    displayName: displayName.trim().slice(0, 80),
+  });
+  return res.orgId;
 }
 
 /** Owners and admins create join codes. Only the owner can create a code that grants admin. */
@@ -625,39 +628,53 @@ export async function revokeJoinCode(c: DataContext, code: string) {
   await deleteDoc(doc(c.db, 'org_invites', code));
 }
 
-/** An invitation addressed to an email address. The invitee accepts it when they sign in with that address. */
-export async function inviteByEmail(c: DataContext, input: { orgId: string; orgName: string; email: string; role: Exclude<OrgRole, 'owner'>; invitedByName: string }): Promise<string> {
+/**
+ * Invites an address as a role. The server (createOrgInvite) writes the invitation with its link token and expiry, and
+ * sends the email when a mail provider is set up. The rules refuse client-written invitations.
+ */
+export async function inviteByEmail(c: DataContext, input: { orgId: string; orgName: string; email: string; role: Exclude<OrgRole, 'owner'>; invitedByName: string }): Promise<{ inviteId: string; emailStatus: InviteEmailStatus }> {
+  if (!c.uid) throw new Error('Sign in first.');
   const email = normalizeEmail(input.email);
   if (!isPlausibleEmail(email)) throw new Error('Enter a valid email address.');
-  const ref = doc(col(c.db, 'organizations', input.orgId, 'invites'));
-  await setDoc(ref, {
-    id: ref.id,
+  return callOrgFunction<{ inviteId: string; emailStatus: InviteEmailStatus }>('createOrgInvite', {
     orgId: input.orgId,
     email,
     role: input.role,
-    status: 'pending',
-    orgName: input.orgName.slice(0, 80),
-    invitedBy: c.uid,
     invitedByName: input.invitedByName.trim().slice(0, 80),
-    createdAt: serverTimestamp(),
   });
-  return ref.id;
 }
 
-/** Accepting joins the organization and marks the invitation accepted, in one batch. */
-export async function acceptInvite(c: DataContext, invite: OrgInvite, displayName: string) {
-  const batch = writeBatch(c.db);
-  batch.set(doc(membersCol(c, invite.orgId), c.uid), {
-    userId: c.uid,
+/** Sends a pending invitation again: a new link and a new expiry. The earlier link stops working. */
+export async function resendInvite(orgId: string, inviteId: string): Promise<{ emailStatus: InviteEmailStatus }> {
+  return callOrgFunction<{ emailStatus: InviteEmailStatus }>('resendOrgInvite', { orgId, inviteId });
+}
+
+/** Accepts an invitation from its email link. The server checks the token, the expiry and that the verified email matches. */
+export async function acceptInviteByToken(token: string): Promise<{ orgId: string; alreadyMember: boolean }> {
+  return callOrgFunction<{ orgId: string; alreadyMember: boolean }>('acceptOrgInviteByToken', { token });
+}
+
+/**
+ * Accepting an invitation from Organizations. The server checks the invitation, the verified email and the seat limit,
+ * then joins the person and marks the invitation accepted in one transaction.
+ */
+export async function acceptInvite(c: DataContext, invite: OrgInvite, displayName: string): Promise<void> {
+  if (!c.uid) throw new Error('Sign in first.');
+  await callOrgFunction<{ orgId: string; alreadyMember: boolean }>('acceptOrgInviteById', {
     orgId: invite.orgId,
-    role: invite.role,
-    displayName: displayName.trim().slice(0, 80),
-    joinedAt: serverTimestamp(),
-    joinedVia: 'email',
     inviteId: invite.id,
+    displayName: displayName.trim().slice(0, 80),
   });
-  batch.update(doc(col(c.db, 'organizations', invite.orgId, 'invites'), invite.id), { status: 'accepted' });
-  await batch.commit();
+}
+
+/** Deletes the organization (owner only). The server checks the typed name, Org Pro and the subscription, then deletes it. */
+export async function deleteOrganization(orgId: string, confirmName: string): Promise<void> {
+  await callOrgFunction<{ deleted: boolean }>('deleteOrganization', { orgId, confirmName });
+}
+
+/** The owner's copy of the organization's records, as JSON (the right of access). The server checks the owner. */
+export async function exportOrganization(orgId: string): Promise<unknown> {
+  return callOrgFunction<unknown>('exportOrganization', { orgId });
 }
 
 export async function declineInvite(c: DataContext, invite: OrgInvite) {
@@ -977,7 +994,7 @@ export async function createTask(c: DataContext, orgId: string, projectId: strin
 
 /**
  * Edit a task. Staff with access (`fullAccess`) can change any field. An assignee changes only their own
- * progress: status, and (through time entries) actual minutes. The rules reject anything else.
+ * progress: status, the estimate, and (through time entries) actual minutes. The rules reject anything else.
  */
 export async function updateTask(c: DataContext, orgId: string, projectId: string, taskId: string, patch: Partial<TaskInput>, fullAccess: boolean) {
   const data: Record<string, unknown> = { updatedAt: serverTimestamp() };
@@ -1009,10 +1026,11 @@ export async function updateTask(c: DataContext, orgId: string, projectId: strin
       if (problem) throw new Error(problem);
       if (patch.repeat !== undefined) data.repeat = patch.repeat ? { frequency: patch.repeat.frequency, interval: patch.repeat.interval } : null;
     }
-    if (patch.estimateMinutes !== undefined) data.estimateMinutes = minutes(patch.estimateMinutes);
     if (patch.dependencyIds !== undefined) data.dependencyIds = [...new Set(patch.dependencyIds)];
     if (patch.labels !== undefined) data.labels = [...new Set(patch.labels.map((l) => l.trim()).filter(Boolean))].slice(0, 20);
   }
+  // Anyone who works on the task may set its estimate. The rules allow exactly this field for an assignee too.
+  if (patch.estimateMinutes !== undefined) data.estimateMinutes = minutes(patch.estimateMinutes);
   await updateDoc(taskRef(c, orgId, projectId, taskId), data);
 
   if (before?.exists()) {
@@ -1116,8 +1134,8 @@ export async function addAttachmentLink(c: DataContext, orgId: string, projectId
  * Adds a file to a task. The file goes to Storage under the task's own folder, then its record is written
  * with the path, type and size. A file the rules would refuse is turned away before the upload starts.
  */
-export async function addAttachmentFile(c: DataContext, storage: FirebaseStorage, orgId: string, projectId: string, taskId: string, file: File): Promise<void> {
-  const problem = attachmentProblem(file);
+export async function addAttachmentFile(c: DataContext, storage: FirebaseStorage, orgId: string, projectId: string, taskId: string, file: File, maxBytes?: number): Promise<void> {
+  const problem = attachmentProblem(file, maxBytes);
   if (problem) throw new Error(problem);
   const record = doc(col(c.db, 'organizations', orgId, 'projects', projectId, 'tasks', taskId, 'attachments'));
   const path = attachmentStoragePath(orgId, projectId, taskId, record.id, file.name);

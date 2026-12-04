@@ -1,0 +1,5 @@
+Contact: mailto:ck.futuretech@gmail.com
+Expires: 2027-06-30T00:00:00.000Z
+Preferred-Languages: en
+Canonical: https://taskmateapp.site/.well-known/security.txt
+Policy: https://taskmateapp.site/security

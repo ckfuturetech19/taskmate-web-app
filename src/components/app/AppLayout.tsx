@@ -1,5 +1,5 @@
 import { ReactNode, useEffect, useState } from 'react';
-import { NavLink, Link, useNavigate } from 'react-router-dom';
+import { NavLink, Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   BookOpen,
   CheckSquare,
@@ -31,14 +31,14 @@ import { Sheet, SheetContent, SheetTitle, SheetDescription } from '@/components/
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import logo from '@/assets/logo.png';
 import { cn } from '@/lib/utils';
+import { rememberedOrgId } from '@/lib/orgScope';
 
-/** Only routes that exist and work in the web app. */
+/** Only routes that exist and work in the web app. Organizations are reached with the Personal / Organization switch. */
 const NAV = [
   { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { to: '/tasks', label: 'Tasks', icon: CheckSquare },
   { to: '/calendar', label: 'Calendar', icon: CalendarDays },
-  { to: '/groups', label: 'Groups', icon: Users },
-  { to: '/orgs', label: 'Organizations', icon: Building2 },
+  { to: '/groups', label: 'Teams', icon: Users },
   { to: '/my-work', label: 'My work', icon: ListChecks },
   { to: '/notes', label: 'Notes', icon: FileText },
   { to: '/milestones', label: 'Milestones', icon: Target },
@@ -55,6 +55,28 @@ const readCollapsed = () => {
   } catch {
     return false;
   }
+};
+
+/** Personal or Organization: one app, switched between your own pages and an organization's pages. */
+const ScopeSwitch = ({ orgMode }: { orgMode: boolean }) => {
+  const lastOrg = rememberedOrgId();
+  const segment = (active: boolean) =>
+    cn(
+      'flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-[13px] font-medium transition-colors',
+      active ? 'bg-white text-slate-900 shadow-sm dark:bg-white/15 dark:text-white' : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100',
+    );
+  return (
+    <nav aria-label="Workspace" className="flex shrink-0 items-center gap-0.5 rounded-lg bg-slate-100 p-0.5 dark:bg-white/5">
+      <Link to="/dashboard" aria-label="Personal" aria-current={orgMode ? undefined : 'page'} className={segment(!orgMode)}>
+        <LayoutDashboard className="h-3.5 w-3.5" aria-hidden="true" />
+        <span className="hidden sm:inline">Personal</span>
+      </Link>
+      <Link to={lastOrg ? `/orgs/${lastOrg}` : '/orgs'} aria-label="Organization" aria-current={orgMode ? 'page' : undefined} className={segment(orgMode)}>
+        <Building2 className="h-3.5 w-3.5" aria-hidden="true" />
+        <span className="hidden sm:inline">Organization</span>
+      </Link>
+    </nav>
+  );
 };
 
 /* ----------------------------------------------------------------- pieces */
@@ -176,6 +198,8 @@ interface AppLayoutProps {
 
 const AppLayout = ({ children, title, actions, isZenMode, fullBleed }: AppLayoutProps) => {
   const { theme, toggleTheme } = useTheme();
+  // Organization pages take the whole width: no personal sidebar, and their own tabs run across the top.
+  const orgMode = useLocation().pathname.startsWith('/orgs');
   const [collapsed, setCollapsed] = useState(readCollapsed);
   const [drawer, setDrawer] = useState(false);
 
@@ -202,7 +226,7 @@ const AppLayout = ({ children, title, actions, isZenMode, fullBleed }: AppLayout
         Skip to content
       </a>
 
-      {!isZenMode && (
+      {!isZenMode && !orgMode && (
         <aside className={cn('fixed inset-y-0 left-0 z-30 hidden flex-col border-r border-slate-200 bg-white transition-[width] duration-200 dark:border-white/10 dark:bg-[#101016] lg:flex', sidebarW)}>
           <Link to="/dashboard" className={cn('flex h-14 shrink-0 items-center gap-2.5 px-5', collapsed && 'justify-center px-0')} aria-label="TaskMate dashboard">
             <img src={logo} alt="" width={28} height={28} className="h-7 w-7 rounded-lg" />
@@ -225,9 +249,9 @@ const AppLayout = ({ children, title, actions, isZenMode, fullBleed }: AppLayout
         </aside>
       )}
 
-      <div className={cn(!isZenMode && contentPad, 'transition-[padding] duration-200')}>
+      <div className={cn(!isZenMode && !orgMode && contentPad, 'transition-[padding] duration-200')}>
         <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-slate-200 bg-white/90 px-4 backdrop-blur dark:border-white/10 dark:bg-[#0c0c11]/90 sm:px-6">
-          {!isZenMode && (
+          {!isZenMode && !orgMode && (
             <button
               type="button"
               onClick={() => setDrawer(true)}
@@ -237,6 +261,12 @@ const AppLayout = ({ children, title, actions, isZenMode, fullBleed }: AppLayout
               <Menu className="h-5 w-5" />
             </button>
           )}
+          {!isZenMode && orgMode && (
+            <Link to="/dashboard" aria-label="TaskMate dashboard" className="flex shrink-0 items-center">
+              <img src={logo} alt="" width={28} height={28} className="h-7 w-7 rounded-lg" />
+            </Link>
+          )}
+          {!isZenMode && <ScopeSwitch orgMode={orgMode} />}
           <h1 className="min-w-0 flex-1 truncate text-[17px] font-semibold tracking-tight">{title}</h1>
           <div className="flex items-center gap-2 sm:gap-3">
             <FocusPill />
@@ -255,7 +285,7 @@ const AppLayout = ({ children, title, actions, isZenMode, fullBleed }: AppLayout
           </div>
         </header>
 
-        <main id="main" className={cn(fullBleed ? '' : 'mx-auto w-full max-w-[1120px] px-4 py-6 sm:px-6 sm:py-8')}>{children}</main>
+        <main id="main" className={cn(fullBleed ? '' : orgMode ? 'mx-auto w-full max-w-[1360px] px-4 py-6 sm:px-6 sm:py-8' : 'mx-auto w-full max-w-[1120px] px-4 py-6 sm:px-6 sm:py-8')}>{children}</main>
       </div>
 
       <Sheet open={drawer} onOpenChange={setDrawer}>

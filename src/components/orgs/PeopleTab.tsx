@@ -224,6 +224,16 @@ function ProfilePanel() {
   );
 }
 
+/** Shown when an invitation was saved but its email did not go out because no mail provider is set up yet. */
+const NOT_SET_UP_NOTE = 'No email was sent, because email delivery is not set up yet. They will see it under Organizations once they sign in with this address and verify it, or you can share the organization\'s join code.';
+/** Shown when the mail provider was set up but rejected or dropped this email. */
+const FAILED_NOTE = 'The invitation is saved, but its email could not be delivered just now. They will still see it under Organizations once they sign in with this address and verify it, or you can share the organization\'s join code. Use Resend link later to try again.';
+
+/** The note for an invitation whose email did not go out. */
+function inviteEmailNote(status: o.InviteEmailStatus): string {
+  return status === 'failed' ? FAILED_NOTE : NOT_SET_UP_NOTE;
+}
+
 function InviteForm() {
   const { orgId, org, role, uid, memberName } = useOrg();
   const c = useDataContext();
@@ -233,6 +243,7 @@ function InviteForm() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [sent, setSent] = useState('');
+  const [sentNote, setSentNote] = useState('');
 
   const send = async (e: FormEvent) => {
     e.preventDefault();
@@ -242,7 +253,8 @@ function InviteForm() {
     setSent('');
     try {
       const address = o.normalizeEmail(email);
-      await o.inviteByEmail(c, { orgId, orgName: org.name, email: address, role: inviteRole, invitedByName: memberName(uid) });
+      const res = await o.inviteByEmail(c, { orgId, orgName: org.name, email: address, role: inviteRole, invitedByName: memberName(uid) });
+      setSentNote(res.emailStatus === 'sent' ? '' : inviteEmailNote(res.emailStatus));
       setSent(address);
       setEmail('');
     } catch (err) {
@@ -266,7 +278,7 @@ function InviteForm() {
         </select>
       </div>
       {error && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{error}</p>}
-      {sent && <p role="status" className="text-sm text-emerald-700 dark:text-emerald-400">Invitation sent to {sent}.</p>}
+      {sent && <p role="status" className="text-sm text-emerald-700 dark:text-emerald-400">Invitation created for {sent}.{sentNote ? ` ${sentNote}` : ''}</p>}
       <button type="submit" disabled={busy || !email.trim()} className={`${btnPrimary} w-full`}>
         <Mail className="h-4 w-4" aria-hidden="true" />{busy ? 'Sending…' : 'Send invitation'}
       </button>
@@ -278,7 +290,19 @@ function PendingInvites() {
   const { orgId } = useOrg();
   const c = useDataContext();
   const invites = useOrgInvites(orgId, true);
+  const [note, setNote] = useState('');
   const [error, setError] = useState('');
+
+  const resend = async (id: string) => {
+    setError('');
+    setNote('');
+    try {
+      const res = await o.resendInvite(orgId, id);
+      setNote(res.emailStatus === 'sent' ? 'A new link was emailed.' : inviteEmailNote(res.emailStatus));
+    } catch (e) {
+      setError(friendly(e));
+    }
+  };
 
   const revoke = async (id: string) => {
     if (!c) return;
@@ -297,15 +321,17 @@ function PendingInvites() {
   return (
     <>
       {error && <p role="alert" className="px-4 pt-3 text-sm text-red-600 dark:text-red-400">{error}</p>}
+      {note && <p role="status" className="px-4 pt-3 text-sm text-emerald-700 dark:text-emerald-400">{note}</p>}
       <ul className="divide-y divide-slate-200 dark:divide-white/10">
         {invites.data.map((inv) => (
           <li key={inv.id} className="flex items-center gap-3 px-4 py-3">
             <div className="min-w-0 flex-1">
               <p className="truncate text-[13px] font-medium text-slate-900 dark:text-white">{inv.email}</p>
               <p className="text-[12px] text-slate-500 dark:text-slate-400">
-                {ROLE_LABEL[inv.role]} · invited {shortDate(inv.createdAt) || 'recently'}{inv.invitedByName ? ` by ${inv.invitedByName}` : ''}
+                {ROLE_LABEL[inv.role]} · invited {shortDate(inv.createdAt) || 'recently'}{inv.invitedByName ? ` by ${inv.invitedByName}` : ''}{inv.expiresAt ? ` · expires ${shortDate(inv.expiresAt)}` : ''}
               </p>
             </div>
+            <button type="button" onClick={() => resend(inv.id)} className="text-[13px] text-slate-600 hover:text-[#5b3a94] dark:text-slate-300">Send again</button>
             <button type="button" onClick={() => revoke(inv.id)} className="text-[13px] text-slate-600 hover:text-red-600 dark:text-slate-300">Revoke</button>
           </li>
         ))}

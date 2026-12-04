@@ -7,6 +7,7 @@ import { canStartRoom, groupRooms, ROOM_KINDS } from '@/lib/orgChat';
 import { cn } from '@/lib/utils';
 import { dateTime } from './format';
 import NewRoomDialog from './NewRoomDialog';
+import { useOrgPro } from './PlanNotes';
 import RoomSettings from './RoomSettings';
 import RoomView from './RoomView';
 import { useOrg } from './orgContext';
@@ -17,6 +18,7 @@ import { Failed, LoadingRows } from './shared';
  * take turns; on a wide one they sit side by side.
  */
 export default function ChatPage() {
+  const pro = useOrgPro();
   const { orgId, role } = useOrg();
   const rooms = useMyRooms(orgId);
   // The open room lives in the address (?room=…), so a push that links to a room opens it.
@@ -34,7 +36,7 @@ export default function ChatPage() {
       <Panel className={cn('self-start', room && 'hidden md:block')}>
         <PanelHeader
           title="Rooms"
-          action={canStart ? (
+          action={canStart && pro ? (
             <button type="button" onClick={() => setCreating(true)} className={btnPrimary}>
               <Plus className="h-4 w-4" /> New room
             </button>

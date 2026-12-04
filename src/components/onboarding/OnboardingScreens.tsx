@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
-import { Check, Copy, Info, Loader2, User, Users } from 'lucide-react';
+import { Check, Copy, Loader2, User, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTaskContext } from '@/contexts/TaskContext';
@@ -15,7 +15,6 @@ import { formatDue, parseCapture } from '@/lib/quickCapture';
 import { markWelcome } from '@/lib/sessionHint';
 import {
   CURRENT_TOOLS,
-  isFreeEmailDomain,
   isStepId,
   nextStep,
   parseInviteEmails,
@@ -721,10 +720,8 @@ function InviteStep({
   errorNotice: ReactNode;
 }) {
   const [raw, setRaw] = useState('');
-  const [autoJoin, setAutoJoin] = useState(false);
   const [joinCode, setJoinCode] = useState('');
   const parsed = useMemo(() => parseInviteEmails(raw), [raw]);
-  const freeDomain = isFreeEmailDomain(userEmail);
 
   useEffect(() => {
     if (!groupId) return;
@@ -746,7 +743,8 @@ function InviteStep({
 
   const submit = () => {
     if (busy || parsed.invalid.length > 0) return;
-    void onNext(parsed.valid, autoJoin && !freeDomain);
+    // Domain auto-join is hidden until it works end to end (verified domains); nothing is saved as enabled meanwhile.
+    void onNext(parsed.valid, false);
   };
 
   return (
@@ -800,28 +798,6 @@ function InviteStep({
             </p>
           ) : null}
         </div>
-
-        <div className="flex items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white px-4 py-3 dark:border-white/10 dark:bg-white/[0.03]">
-          <div>
-            <p className="text-[14px] font-medium text-slate-900 dark:text-white">Let people with my email domain join</p>
-            <p className="text-[13px] text-slate-500 dark:text-slate-400">Anyone who signs up with the same company domain can join.</p>
-          </div>
-          <input
-            type="checkbox"
-            role="switch"
-            aria-label="Let people with my email domain join"
-            checked={autoJoin && !freeDomain}
-            disabled={freeDomain}
-            onChange={(e) => setAutoJoin(e.target.checked)}
-            className="h-5 w-5 shrink-0 accent-[#8B65C8] disabled:opacity-50"
-          />
-        </div>
-        {freeDomain ? (
-          <p className="flex items-start gap-2 text-[13px] text-slate-500 dark:text-slate-400">
-            <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            Auto-join needs a company email domain. Free email providers are not supported.
-          </p>
-        ) : null}
 
         {joinCode ? (
           <div className="flex items-center justify-between gap-3 rounded-xl border border-dashed border-slate-300 px-4 py-3 dark:border-white/15">

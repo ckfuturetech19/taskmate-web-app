@@ -47,14 +47,14 @@ const GroupCard = ({ group }: GroupCardProps) => {
     try {
       await leaveGroup(group.id);
       toast({
-        title: 'Left group',
+        title: 'Left team',
         description: `You have left "${group.name}".`,
       });
       setShowLeaveDialog(false);
     } catch (error: any) {
       toast({
         title: 'Error',
-        description: error.message || 'Failed to leave group',
+        description: error.message || 'Failed to leave team',
         variant: 'destructive',
       });
     }
@@ -113,7 +113,7 @@ const GroupCard = ({ group }: GroupCardProps) => {
               variant="ghost"
               className="flex-1 rounded-full h-9 bg-[var(--bg-base)] border border-[var(--border-default)] hover:bg-[var(--bg-card-hover)] text-[13px] font-semibold text-[var(--brand-purple)] gap-1.5"
             >
-              Open Group
+              Open Team
               <ArrowRight className="h-3.5 w-3.5" />
             </Button>
 
@@ -138,7 +138,7 @@ const GroupCard = ({ group }: GroupCardProps) => {
       <AlertDialog open={showLeaveDialog} onOpenChange={setShowLeaveDialog}>
         <AlertDialogContent className="bg-[var(--bg-card)] rounded-[20px] border border-[var(--border-default)] shadow-[var(--shadow-modal)] p-6 max-w-sm">
           <AlertDialogHeader>
-            <AlertDialogTitle className="font-semibold text-[18px] text-[var(--text-primary)]">Leave Group?</AlertDialogTitle>
+            <AlertDialogTitle className="font-semibold text-[18px] text-[var(--text-primary)]">Leave Team?</AlertDialogTitle>
             <AlertDialogDescription className="text-[13px] text-[var(--text-secondary)]">
               Are you sure you want to leave "{group.name}"? You will lose access to all collaborative tasks.
             </AlertDialogDescription>
@@ -146,7 +146,7 @@ const GroupCard = ({ group }: GroupCardProps) => {
           <AlertDialogFooter className="gap-2 mt-4">
             <AlertDialogCancel onClick={() => setShowLeaveDialog(false)} className="rounded-full h-9 text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-card-hover)]">Cancel</AlertDialogCancel>
             <AlertDialogAction onClick={handleLeaveGroup} className="rounded-full h-9 bg-[var(--status-danger)] text-white hover:bg-[var(--status-danger)]/90 text-[13px]">
-              Leave Group
+              Leave Team
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

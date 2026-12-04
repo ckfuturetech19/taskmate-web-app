@@ -1,8 +1,9 @@
 import { Link } from 'react-router-dom';
 import { Activity, Briefcase, ListChecks, Users } from 'lucide-react';
-import { EmptyState, Panel, PanelHeader, btnSecondary } from '@/components/app/kit';
+import { EmptyState, Panel, PanelHeader, btnPrimary, btnSecondary } from '@/components/app/kit';
 import { useAbsences, useActivity, useAssignedToMe, useEmployees, useLeaveQueue, useMyEntries, useProjects } from '@/hooks/useOrgs';
 import { useProjectProgress } from '@/hooks/useProjectProgress';
+import { orgProActive } from '@/lib/orgBilling';
 import { BUCKET_LABEL, countBuckets, taskBucket, sortTasks, ymd, type TaskBucket } from '@/lib/orgLogic';
 import { formatMinutes } from '@/lib/orgAttendance';
 import { absencesOn } from '@/lib/orgLeave';
@@ -12,8 +13,28 @@ import { Avatar, Failed, LoadingRows, ProgressBar, Stat } from './shared';
 import { dateTime, shortDate } from './format';
 import TaskRow from './TaskRow';
 
+/** Owners and admins: the Org Pro status, with a button to the Settings page where it is bought and managed. */
+function OrgProCard() {
+  const { orgId, org } = useOrg();
+  const expires = org.planExpiresAt ? new Date(org.planExpiresAt) : null;
+  const active = orgProActive(org.plan, expires, new Date());
+  return (
+    <Panel>
+      <PanelHeader title="Org Pro" />
+      <div className="flex flex-wrap items-center justify-between gap-3 p-4">
+        <p className="text-sm text-slate-700 dark:text-slate-300">
+          {active && expires
+            ? `Active until ${expires.toLocaleDateString()}.`
+            : 'Not active. Buy Org Pro for the whole team, billed monthly, every 6 months or yearly.'}
+        </p>
+        <Link to={`/orgs/${orgId}/settings`} className={btnPrimary}>{active ? 'Manage Org Pro' : 'Buy Org Pro'}</Link>
+      </div>
+    </Panel>
+  );
+}
+
 export default function OrgDashboard() {
-  const { orgId, org, role, staff, members, memberName, uid } = useOrg();
+  const { orgId, org, role, staff, manage, members, memberName, uid } = useOrg();
   const projects = useProjects(orgId, staff);
   const assigned = useAssignedToMe();
   const activity = useActivity(orgId, staff);
@@ -44,6 +65,7 @@ export default function OrgDashboard() {
   return (
     <div className="grid gap-5 lg:grid-cols-3">
       <div className="space-y-5 lg:col-span-2">
+        {manage && <OrgProCard />}
         <section aria-label="Summary" className="grid grid-cols-2 gap-3 md:grid-cols-4">
           <Stat label="Active projects" value={projects.loading ? '…' : active.length} />
           <Stat label="Open tasks for me" value={assigned.loading ? '…' : open.length} />
