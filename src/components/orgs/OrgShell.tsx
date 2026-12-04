@@ -23,6 +23,7 @@ import EmployeePage from './EmployeePage';
 import LeavePage from './LeavePage';
 import LeaveCalendarPage from './LeaveCalendarPage';
 import AttendancePage from './AttendancePage';
+import ChatPage from './ChatPage';
 import TimesheetPage from './TimesheetPage';
 import PlanPage from './PlanPage';
 import PeopleTab from './PeopleTab';
@@ -38,6 +39,7 @@ const TABS = [
   { to: 'projects', label: 'Projects', gate: 'all' },
   { to: 'teams', label: 'Teams', gate: 'all' },
   { to: 'people', label: 'People', gate: 'all' },
+  { to: 'chat', label: 'Chat', gate: 'all' },
   { to: 'directory', label: 'Directory', gate: 'staff' },
   { to: 'leave', label: 'Leave', gate: 'staff' },
   { to: 'leave-calendar', label: 'Team calendar', gate: 'staff' },
@@ -137,6 +139,7 @@ export default function OrgShell() {
             <Route path="teams/:teamId" element={<TeamPage />} />
             <Route path="departments/:departmentId" element={<DepartmentPage />} />
             <Route path="people" element={<PeopleTab />} />
+            <Route path="chat" element={<ChatPage />} />
             <Route path="directory" element={ctx.staff ? <DirectoryPage /> : <Navigate to={base} replace />} />
             <Route path="directory/:uid" element={ctx.staff ? <EmployeePage /> : <Navigate to={base} replace />} />
             <Route path="leave" element={ctx.staff ? <LeavePage /> : <Navigate to={base} replace />} />
