@@ -1,0 +1,97 @@
+{
+  "siteUrl": "https://taskmateapp.site",
+  "pages": [
+    {
+      "path": "/",
+      "home": true,
+      "title": "TaskMate: Tasks & Reminders App for Android, Web and Windows",
+      "description": "Say it once and TaskMate turns it into tasks and reminders. Recurring tasks, notes, milestones and a focus timer. Free on Android, Web and Windows.",
+      "structuredData": [
+        {
+          "@context": "https://schema.org",
+          "@type": "Organization",
+          "@id": "https://taskmateapp.site/#organization",
+          "name": "TaskMate AI",
+          "url": "https://taskmateapp.site/",
+          "logo": "https://taskmateapp.site/logo-512.png",
+          "description": "TaskMate is a task, reminder and goal app for Android, Web and Windows.",
+          "sameAs": [
+            "https://twitter.com/TaskMateAI",
+            "https://play.google.com/store/apps/details?id=com.ckfuturetech.taskmate"
+          ]
+        },
+        {
+          "@context": "https://schema.org",
+          "@type": "WebSite",
+          "@id": "https://taskmateapp.site/#website",
+          "name": "TaskMate",
+          "url": "https://taskmateapp.site/",
+          "publisher": { "@id": "https://taskmateapp.site/#organization" }
+        },
+        {
+          "@context": "https://schema.org",
+          "@type": "SoftwareApplication",
+          "@id": "https://taskmateapp.site/#software",
+          "name": "TaskMate",
+          "url": "https://taskmateapp.site/",
+          "applicationCategory": "ProductivityApplication",
+          "operatingSystem": "Android, Windows, Web",
+          "downloadUrl": "https://play.google.com/store/apps/details?id=com.ckfuturetech.taskmate",
+          "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+          "description": "TaskMate turns what you type or say into tasks with reminders. Repeating tasks, notes, group tasks, focus timer and goals. Free on Android, Web and Windows."
+        }
+      ]
+    },
+    {
+      "path": "/about",
+      "title": "About TaskMate AI | Tasks and reminders for real life",
+      "description": "TaskMate is a task, reminder and goal app for Android, Web and Windows, built and maintained by Chirag Mali in Ahmedabad, India."
+    },
+    {
+      "path": "/contact",
+      "title": "Contact TaskMate AI | Questions, feedback and support",
+      "description": "Send the TaskMate team a message about questions, feedback or support."
+    },
+    {
+      "path": "/privacy",
+      "title": "Privacy Policy - TaskMate AI",
+      "description": "How TaskMate handles your account, tasks, reminders, organization records and payments, and how to get a copy of your data or delete it."
+    },
+    {
+      "path": "/terms",
+      "title": "Terms of Service - TaskMate AI",
+      "description": "The terms for TaskMate: accounts, plans, Google Play and Razorpay payments, Org Pro renewal and cancellation, and deleting your account."
+    },
+    {
+      "path": "/refunds",
+      "title": "Refund Policy - TaskMate AI",
+      "description": "How refunds work for TaskMate Org Pro (web, through Razorpay) and for Personal Pro bought through Google Play, and how to cancel."
+    },
+    {
+      "path": "/cookies",
+      "title": "Cookie Policy - TaskMate AI",
+      "description": "The cookies and browser storage the TaskMate website and web app use, and how to change your choice."
+    },
+    {
+      "path": "/dpa",
+      "title": "Data Processing Addendum - TaskMate AI",
+      "description": "How TaskMate processes personal data that an organization stores in it: roles, sub-processors, security, transfers and deletion."
+    },
+    {
+      "path": "/subprocessors",
+      "title": "Sub-processors - TaskMate AI",
+      "description": "The service providers that process personal data for TaskMate, what each one does, where it operates and what data it handles."
+    },
+    {
+      "path": "/security",
+      "title": "Security - TaskMate AI",
+      "description": "How TaskMate protects your data: encrypted connections and storage, server-side access rules, payment handling and how to report a problem."
+    },
+    {
+      "path": "/auth",
+      "title": "Sign in - TaskMate AI",
+      "description": "Sign in to TaskMate.",
+      "noindex": true
+    }
+  ]
+}

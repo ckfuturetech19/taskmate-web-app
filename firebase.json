@@ -2,6 +2,7 @@
   "hosting": {
     "site": "taskmate-e7cc9",
     "public": "dist",
+    "cleanUrls": true,
     "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
     "predeploy": ["npm run build"],
     "redirects": [
