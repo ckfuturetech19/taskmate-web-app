@@ -39,6 +39,7 @@ import {
   type Unsubscribe,
   type WriteBatch,
 } from 'firebase/firestore';
+import { resolveTimePolicy, type TimePolicy } from '@/lib/orgTime';
 import { deleteObject, getBytes, ref as storageRef, uploadBytes, type FirebaseStorage } from 'firebase/storage';
 import { attachmentProblem, attachmentStoragePath } from '../lib/orgFiles';
 import { assignedNotice, completedNotice, newlyAssigned, taskLink } from '../lib/notifications';
@@ -65,6 +66,8 @@ export interface OrgDoc {
   ownerId: string;
   logoDataUrl: string | null;
   timeTrackingEnabled: boolean;
+  /** Standard working day, overtime and budget limits. Read with defaults when the organization has none. */
+  timePolicy: TimePolicy;
   createdAt: string;
 }
 export interface OrgMember { uid: string; orgId: string; role: OrgRole; displayName: string; joinedAt: string }
@@ -134,7 +137,13 @@ export interface Subtask { id: string; title: string; done: boolean; createdById
 export interface TaskComment { id: string; authorId: string; body: string; createdAt: string; editedAt: string | null }
 /** A link (an https address) or a file in Storage. Files keep their storage path, type and size; links have no file fields. */
 export interface Attachment { id: string; kind: 'link' | 'file'; name: string; url: string; storagePath: string; contentType: string; size: number; createdById: string; createdAt: string }
-export interface TimeEntry { id: string; userId: string; startedAt: string; endedAt: string | null; minutes: number; note: string; projectId: string; taskId: string }
+export interface TimeEntry {
+  id: string; userId: string; orgId: string; startedAt: string; endedAt: string | null; minutes: number; note: string; projectId: string; taskId: string;
+  /** The local day (YYYY-MM-DD) the entry counts toward. */
+  date: string;
+  /** True when the entry is overtime: logged after the standard working day was full, and allowed by the policy. */
+  overtime: boolean;
+}
 export interface ActivityEntry { id: string; actorId: string; actorName: string; type: string; summary: string; projectId: string | null; taskId: string | null; createdAt: string }
 
 type Raw = Record<string, unknown>;
@@ -143,6 +152,9 @@ const str = (v: unknown, fallback = '') => (typeof v === 'string' ? v : fallback
 const strOrNull = (v: unknown) => (typeof v === 'string' && v !== '' ? v : null);
 const num = (v: unknown, fallback = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
 const strList = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+/** The day a time entry counts toward: YYYY-MM-DD in the person's local time (the rules check this shape). */
+const dayKey = (d: Date): string => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/;
 const oneOf = <T extends string>(v: unknown, allowed: readonly T[], fallback: T): T => (allowed as readonly string[]).includes(v as string) ? (v as T) : fallback;
 
 /* -------------------------------------------------------------- mappers */
@@ -154,6 +166,7 @@ export const orgFromDoc = (id: string, d: Raw): OrgDoc => ({
   ownerId: str(d.ownerId),
   logoDataUrl: strOrNull(d.logoDataUrl),
   timeTrackingEnabled: d.timeTrackingEnabled !== false,
+  timePolicy: resolveTimePolicy(d.timePolicy),
   createdAt: toIso(d.createdAt) ?? new Date(0).toISOString(),
 });
 
@@ -234,6 +247,9 @@ export const taskFromDoc = (id: string, d: Raw): OrgTask => ({
 const timeEntryFromDoc = (id: string, d: Raw, projectId: string, taskId: string): TimeEntry => ({
   id,
   userId: str(d.userId),
+  orgId: str(d.orgId),
+  date: str(d.date),
+  overtime: d.overtime === true,
   startedAt: toIso(d.startedAt) ?? '',
   endedAt: toIso(d.endedAt) ?? null,
   minutes: Math.max(0, num(d.minutes)),
@@ -458,6 +474,27 @@ export function subscribeAttachments(c: DataContext, orgId: string, projectId: s
     (rows) => onData(rows.sort((a, b) => a.createdAt.localeCompare(b.createdAt))),
     onError,
   );
+}
+
+/**
+ * Your own time entries in one organization, from `fromDay` to `toDay` (YYYY-MM-DD, both included), across every project
+ * and task. A collection-group query: the rules let it through only when it is filtered on your own id.
+ */
+export function subscribeMyEntries(c: DataContext, orgId: string, fromDay: string, toDay: string, onData: (e: TimeEntry[]) => void, onError: (e: Error) => void): Unsubscribe {
+  return listen(
+    query(
+      collectionGroup(c.db, 'timeEntries'),
+      where('userId', '==', c.uid), where('orgId', '==', orgId), where('date', '>=', fromDay), where('date', '<=', toDay),
+    ),
+    (id, d) => timeEntryFromDoc(id, d, str(d.projectId), str(d.taskId)),
+    (rows) => onData(rows.sort((a, b) => a.startedAt.localeCompare(b.startedAt))),
+    onError,
+  );
+}
+
+/** Saves the organization's time policy. Owners and admins only (the rules check the shape). */
+export async function setTimePolicy(c: DataContext, orgId: string, policy: TimePolicy): Promise<void> {
+  await updateDoc(doc(c.db, 'organizations', orgId), { timePolicy: policy });
 }
 
 /**
@@ -1124,10 +1161,17 @@ export async function deleteAttachment(c: DataContext, storage: FirebaseStorage,
  * Start a timer on a task. One timer runs per person at a time: the active timer is kept on the user profile,
  * which the rules let only the user write. Returns the new entry id.
  */
-export async function startTimer(c: DataContext, orgId: string, projectId: string, taskId: string): Promise<string> {
+export async function startTimer(
+  c: DataContext, orgId: string, projectId: string, taskId: string, opts: { date?: string; overtime?: boolean } = {},
+): Promise<string> {
+  const date = opts.date ?? dayKey(new Date());
+  if (!DAY_KEY.test(date)) throw new Error('Pick a valid date.');
   const ref = doc(col(c.db, 'organizations', orgId, 'projects', projectId, 'tasks', taskId, 'timeEntries'));
   const batch = writeBatch(c.db);
-  batch.set(ref, { userId: c.uid, startedAt: serverTimestamp(), endedAt: null, minutes: 0, note: '', createdAt: serverTimestamp() });
+  batch.set(ref, {
+    userId: c.uid, orgId, projectId, taskId, date, overtime: opts.overtime === true,
+    startedAt: serverTimestamp(), endedAt: null, minutes: 0, note: '', createdAt: serverTimestamp(),
+  });
   batch.set(doc(c.db, 'user_profiles', c.uid), { activeTimer: { orgId, projectId, taskId, entryId: ref.id, startedAt: new Date().toISOString() } }, { merge: true });
   await batch.commit();
   return ref.id;
@@ -1149,16 +1193,20 @@ export async function stopTimer(c: DataContext, timer: { orgId: string; projectI
 }
 
 /** Record time you already spent: a finished entry, added to the task's actual minutes. */
-export async function addManualTime(c: DataContext, orgId: string, projectId: string, taskId: string, input: { minutes: number; date: string; note?: string }) {
+export async function addManualTime(
+  c: DataContext, orgId: string, projectId: string, taskId: string, input: { minutes: number; date: string; note?: string; overtime?: boolean },
+) {
   const mins = minutes(input.minutes);
   if (mins <= 0) throw new Error('Enter how many minutes you worked.');
   if (mins > 24 * 60) throw new Error('A single entry can be a day (1440 minutes) at most.');
+  if (!DAY_KEY.test(input.date)) throw new Error('Pick a valid date.');
   const start = new Date(`${input.date}T09:00:00`);
   if (Number.isNaN(start.getTime())) throw new Error('Pick a valid date.');
   const end = new Date(start.getTime() + mins * 60_000);
   const batch = writeBatch(c.db);
   batch.set(doc(col(c.db, 'organizations', orgId, 'projects', projectId, 'tasks', taskId, 'timeEntries')), {
-    userId: c.uid, startedAt: start, endedAt: end, minutes: mins, note: (input.note ?? '').trim().slice(0, 500), createdAt: serverTimestamp(),
+    userId: c.uid, orgId, projectId, taskId, date: input.date, overtime: input.overtime === true,
+    startedAt: start, endedAt: end, minutes: mins, note: (input.note ?? '').trim().slice(0, 500), createdAt: serverTimestamp(),
   });
   batch.update(taskRef(c, orgId, projectId, taskId), { actualMinutes: increment(mins), updatedAt: serverTimestamp() });
   await batch.commit();

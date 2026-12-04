@@ -1,6 +1,7 @@
 import { createContext, useContext } from 'react';
 import type { OrgDoc, OrgMember, OrgRole } from '@/data/orgsRepo';
 import { canManageOrg, isStaff } from '@/lib/orgLogic';
+import type { TimePolicy } from '@/lib/orgTime';
 
 /** What every page under /orgs/:orgId knows about the organization and the signed-in person. */
 export interface OrgCtx {
@@ -15,6 +16,8 @@ export interface OrgCtx {
   members: OrgMember[];
   memberName: (uid: string) => string;
   timeTrackingOn: boolean;
+  /** The organization's working day, overtime and budget limits. */
+  policy: TimePolicy;
 }
 
 export const OrgContext = createContext<OrgCtx | null>(null);
@@ -38,5 +41,6 @@ export function buildOrgCtx(orgId: string, org: OrgDoc, role: OrgRole, uid: stri
     members,
     memberName: (id) => names.get(id) || (id === uid ? 'You' : 'Member'),
     timeTrackingOn: org.timeTrackingEnabled,
+    policy: org.timePolicy,
   };
 }

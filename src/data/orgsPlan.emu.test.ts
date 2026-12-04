@@ -7,7 +7,7 @@
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
-import { collection, deleteDoc, doc, getDoc, getDocs, query, setDoc, where, type Firestore } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDoc, getDocs, query, setDoc, updateDoc, where, type Firestore } from 'firebase/firestore';
 import * as o from './orgsRepo';
 import * as pl from './orgsPlan';
 import type { DataContext } from './guard';
@@ -113,12 +113,16 @@ d('planning against the rules', () => {
     expect(left.size).toBe(0);
   });
 
-  it('only a project\'s managers set its budget; it is a whole number of minutes, or none', async () => {
+  it('a manager raises a budget only as far as the organization allows; only an admin removes it', async () => {
+    // The default allowance is zero: a manager cannot set a budget until an owner or admin allows an increase.
+    await expect(pl.setProjectBudget(ctx(MGR), ORG, 'p1', 1200)).rejects.toThrow(DENIED);
+    await updateDoc(doc(fs(ADMIN), 'organizations', ORG), { timePolicy: { managerBudgetIncreaseMinutes: 1500 } });
     await pl.setProjectBudget(ctx(MGR), ORG, 'p1', 1200);
     expect((await getDoc(projectRef(MEM, 'p1'))).data()?.budgetMinutes).toBe(1200);
     await expect(pl.setProjectBudget(ctx(MEM), ORG, 'p1', 60)).rejects.toThrow(DENIED);
     await expect(pl.setProjectBudget(ctx(MGR), ORG, 'p1', -5)).rejects.toThrow(DENIED);
-    await pl.setProjectBudget(ctx(MGR), ORG, 'p1', null);
+    await expect(pl.setProjectBudget(ctx(MGR), ORG, 'p1', null)).rejects.toThrow(DENIED);
+    await pl.setProjectBudget(ctx(ADMIN), ORG, 'p1', null);
     expect((await getDoc(projectRef(MGR, 'p1'))).data()?.budgetMinutes).toBeNull();
   });
 });

@@ -481,8 +481,71 @@ d('Organizations: backend rules', () => {
     });
   });
 
+  describe('time policy, overtime and budgets', () => {
+    const policy = (over: object) => ({
+      standardDayMinutes: 480, overtimeAllowed: false, overtimeMaxMinutesPerDay: 120,
+      overtimeRoles: ['admin', 'manager', 'member'], managerBudgetIncreaseMinutes: 60, ...over,
+    });
+    const setPolicy = (p: object) => raw((db) => updateDoc(doc(db, 'organizations/o1'), { timePolicy: p }));
+    const newEntry = (userId: string, extra: object = {}) => ({
+      userId, orgId: 'o1', date: '2026-12-04', overtime: false, startedAt: new Date(), endedAt: null, minutes: 0, ...extra,
+    });
+    const teCol = (uid: string) => collection(as(uid), 'organizations/o1/projects/p1/tasks/t-b/timeEntries');
+
+    it('an entry must say which organization and which day it counts toward', async () => {
+      await assertFails(addDoc(teCol(MEM), { userId: MEM, startedAt: new Date(), endedAt: null, minutes: 0, overtime: false }));
+      await assertFails(addDoc(teCol(MEM), newEntry(MEM, { date: '4 Dec 2026' })));
+      await assertFails(addDoc(teCol(MEM), newEntry(MEM, { orgId: 'other-org' })));
+    });
+
+    it('an entry is at most a day and never negative', async () => {
+      await assertFails(addDoc(teCol(MEM), newEntry(MEM, { minutes: 1441 })));
+      await assertFails(addDoc(teCol(MEM), newEntry(MEM, { minutes: -5 })));
+      await assertSucceeds(addDoc(teCol(MEM), newEntry(MEM, { minutes: 1440 })));
+    });
+
+    it('overtime is refused while the organization has not allowed it', async () => {
+      await assertFails(addDoc(teCol(MEM), newEntry(MEM, { overtime: true })));
+    });
+
+    it('overtime is recorded for a role the policy lists, and refused for a role it does not', async () => {
+      await setPolicy(policy({ overtimeAllowed: true, overtimeRoles: ['member'] }));
+      await assertSucceeds(addDoc(teCol(MEM), newEntry(MEM, { overtime: true })));
+      await assertFails(addDoc(teCol(ADMIN), newEntry(ADMIN, { overtime: true })));
+    });
+
+    it('only owners and admins save the time policy, and it must hold sensible values', async () => {
+      await assertFails(updateDoc(doc(as(MEM), 'organizations/o1'), { timePolicy: policy({}) }));
+      await assertFails(updateDoc(doc(as(OWNER), 'organizations/o1'), { timePolicy: policy({ standardDayMinutes: 5 }) }));
+      await assertFails(updateDoc(doc(as(OWNER), 'organizations/o1'), { timePolicy: policy({ overtimeMaxMinutesPerDay: 9999 }) }));
+      await assertSucceeds(updateDoc(doc(as(ADMIN), 'organizations/o1'), { timePolicy: policy({}) }));
+    });
+
+    it('a manager raises a project budget only by the policy cap, in one change', async () => {
+      await raw((db) => updateDoc(doc(db, 'organizations/o1/projects/p1'), { budgetMinutes: 600 }));
+      await setPolicy(policy({ managerBudgetIncreaseMinutes: 60 }));
+      await assertSucceeds(updateDoc(doc(as(MGR), 'organizations/o1/projects/p1'), { budgetMinutes: 660 }));
+      await assertFails(updateDoc(doc(as(MGR), 'organizations/o1/projects/p1'), { budgetMinutes: 800 }));
+      await assertFails(updateDoc(doc(as(MGR), 'organizations/o1/projects/p1'), { budgetMinutes: 600 }));
+    });
+
+    it('owners and admins set any budget; members never change it', async () => {
+      await assertSucceeds(updateDoc(doc(as(OWNER), 'organizations/o1/projects/p1'), { budgetMinutes: 5000 }));
+      await assertSucceeds(updateDoc(doc(as(ADMIN), 'organizations/o1/projects/p1'), { budgetMinutes: 100 }));
+      await assertFails(updateDoc(doc(as(MEM), 'organizations/o1/projects/p1'), { budgetMinutes: 100 }));
+    });
+
+    it('a person reads their own entries across the organization with one query, and nobody else\'s', async () => {
+      await raw((db) => setDoc(doc(db, 'organizations/o1/projects/p1/tasks/t-b/timeEntries/mine'), newEntry(MEM, { minutes: 30 })));
+      const mine = query(collectionGroup(as(MEM), 'timeEntries'), where('userId', '==', MEM), where('orgId', '==', 'o1'), where('date', '==', '2026-12-04'));
+      await assertSucceeds(getDocs(mine));
+      const theirs = query(collectionGroup(as(MEM), 'timeEntries'), where('userId', '==', GUEST));
+      await assertFails(getDocs(theirs));
+    });
+  });
+
   describe('time tracking', () => {
-    const entry = (userId: string) => ({ userId, startedAt: new Date(), endedAt: null, minutes: 0 });
+    const entry = (userId: string) => ({ userId, orgId: 'o1', date: '2026-12-04', overtime: false, startedAt: new Date(), endedAt: null, minutes: 0 });
 
     it('a member records their own time on a task they see', async () => {
       await assertSucceeds(addDoc(collection(as(MEM), 'organizations/o1/projects/p1/tasks/t-b/timeEntries'), entry(MEM)));

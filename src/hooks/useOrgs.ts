@@ -319,6 +319,12 @@ export function useMyWeek(orgId: string, weekStart: string, enabled: boolean) {
   return useLive(NONE as pl.Allocation[], c && orgId && enabled ? (ok, bad) => pl.subscribeMyWeek(c, orgId, weekStart, ok, bad) : null, `my-week:${c?.uid ?? ''}:${orgId}:${weekStart}:${enabled}`);
 }
 
+/** Your own time entries in one organization for a range of days (YYYY-MM-DD, both included). */
+export function useMyEntries(orgId: string, fromDay: string, toDay: string, enabled: boolean) {
+  const c = useDataContext();
+  return useLive(NONE as o.TimeEntry[], c && orgId && enabled ? (ok, bad) => o.subscribeMyEntries(c, orgId, fromDay, toDay, ok, bad) : null, `my-entries:${c?.uid ?? ''}:${orgId}:${fromDay}:${toDay}:${enabled}`);
+}
+
 export function useProjectWeek(orgId: string, projectId: string, weekStart: string, enabled: boolean) {
   const c = useDataContext();
   return useLive(NONE as pl.Allocation[], c && orgId && projectId && enabled ? (ok, bad) => pl.subscribeProjectWeek(c, orgId, projectId, weekStart, ok, bad) : null, `project-week:${c?.uid ?? ''}:${orgId}:${projectId}:${weekStart}:${enabled}`);
